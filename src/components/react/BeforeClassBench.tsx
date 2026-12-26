@@ -239,7 +239,7 @@ export default function BeforeClassBench() {
           <div className="qc-field-header">
             <span className="qc-label">Paste back into ChatGPT, Gemini, or Claude</span>
             {copyStatus === 'failed' && (
-              <span className="qc-chip qc-chip-tertiary">Clipboard blocked — copy below</span>
+              <span className="qc-chip qc-chip-tertiary">Clipboard blocked. Copy below</span>
             )}
           </div>
           <pre className="qc-fix-pre">{fixPrompt}</pre>

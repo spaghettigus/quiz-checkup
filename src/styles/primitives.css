@@ -379,7 +379,7 @@
   );
 }
 
-/* Quiet secondary / utility button — keeps 48px floor without competing with the main CTA */
+/* Quiet secondary / utility button: keeps 48px floor without competing with the main CTA */
 .qc-btn-subtle {
   border: 1.5px solid var(--qc-canvas-6);
   background-color: var(--qc-canvas-1);

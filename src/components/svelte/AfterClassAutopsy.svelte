@@ -114,7 +114,7 @@
 
   const alphaInterpretation = $derived.by(() => {
     if (alpha === null) return 'Undefined';
-    if (alpha < 0) return 'Negative — check wrong or reversed keys';
+    if (alpha < 0) return 'Negative: check wrong or reversed keys';
     if (alpha < 0.5) return 'Low consistency';
     if (alpha < 0.7) return 'Moderate consistency';
     return 'Consistent quiz';
@@ -307,7 +307,7 @@
     <div class="qc-card-family-correct qc-alert" role="status" data-testid="pii-strip-banner">
       <span class="qc-alert-title">
         <DiceSvg type="d6" family="correct" size={20} />
-        <span>Processed locally — identifier &amp; metadata columns ignored in memory</span>
+        <span>Processed locally: identifier &amp; metadata columns ignored in memory</span>
       </span>
       <p class="qc-alert-copy">
         Ignored before analysis:
@@ -413,7 +413,7 @@
     <div class="qc-card-family-blue qc-alert" data-testid="lsat-verification-panel">
       <span class="qc-alert-title">
         <DiceSvg type="d6" family="blue" size={20} />
-        <span>Live benchmark — published vs. computed ({LSAT_PUBLISHED.citation})</span>
+        <span>Live benchmark: published vs. computed ({LSAT_PUBLISHED.citation})</span>
       </span>
       <p class="qc-alert-copy">
         Cronbach’s α computed from these 1,000 rows is <strong class="qc-mono"
@@ -564,7 +564,7 @@
                 ? 'Detected from KEY row'
                 : keyConfirmed
                   ? 'Confirmed by teacher'
-                  : 'Modal fallback — confirm'}
+                  : 'Modal fallback: confirm'}
             </span>
           </div>
           {#if !parsed.keyDetected && !keyConfirmed}

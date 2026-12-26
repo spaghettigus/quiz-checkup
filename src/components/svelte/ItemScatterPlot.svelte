@@ -213,7 +213,7 @@
     <text x={xHard + 6} y={PAD.top + 16} class="qc-quad-label">Good separators (r ≥ 0.20)</text>
     <text x={xEasy + 5} y={PAD.top + 16} class="qc-quad-label">Easy</text>
     <text x={PAD.left + 6} y={PAD.top + PH - 7} class="qc-quad-label">
-      Inverted (r &lt; 0 — check key or misconception)
+      Inverted (r &lt; 0: check key or misconception)
     </text>
 
     <!-- Guide lines -->

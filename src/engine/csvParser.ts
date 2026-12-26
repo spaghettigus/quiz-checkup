@@ -329,7 +329,7 @@ export function parseClassCsv(raw: string, options: CsvParseOptions = {}): Parse
 
   const warnings: string[] = [];
   if (hasUnclosedQuote) {
-    warnings.push('Unclosed quotation mark detected in CSV input — check row boundaries.');
+    warnings.push('Unclosed quotation mark detected in CSV input. Check row boundaries.');
   }
   let keyDetected = false;
   let key: number[];
@@ -350,7 +350,7 @@ export function parseClassCsv(raw: string, options: CsvParseOptions = {}): Parse
     });
   } else {
     warnings.push(
-      'No KEY row found — keys defaulted to each item’s most common answer, so suspect-key detection is paused until you confirm or edit the answer key below.',
+      'No KEY row found. Keys defaulted to each item’s most common answer, so suspect-key detection is paused until you confirm or edit the answer key below.',
     );
     key = keptIndices.map((_, qIdx) => {
       const counts = new Map<number, number>();
