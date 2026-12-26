@@ -1,0 +1,19 @@
+---
+import DiceBadge from './DiceBadge.astro';
+---
+
+<header class="qc-appbar">
+  <div class="qc-appbar-row">
+    <a href="#top" class="qc-brand-lockup qc-focus-ring">
+      <DiceBadge type="d20" family="brand" size={34} />
+      <span class="qc-wordmark">Quiz Checkup</span>
+    </a>
+    <div class="qc-appbar-meta">
+      <span class="qc-chip qc-chip-correct qc-appbar-privacy" data-testid="privacy-pill">
+        Browser-only · 0 uploads
+      </span>
+      <a href="#methodology" class="qc-btn qc-btn-canvas qc-focus-ring"> How it works </a>
+    </div>
+  </div>
+  <div class="qc-bands" aria-hidden="true"></div>
+</header>

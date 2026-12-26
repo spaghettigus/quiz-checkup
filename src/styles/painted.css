@@ -1,0 +1,82 @@
+/* =========================================================================
+   Painted 3D SVG Dice Layer — Stained-glass face fills & clipped inner strokes
+   ========================================================================= */
+
+.qc-painted {
+  display: inline-block;
+  flex-shrink: 0;
+  line-height: 0;
+  transition: transform 150ms ease-out;
+}
+
+.qc-painted-family-primary {
+  --qc-paint-fill-a: var(--qc-primary-3);
+  --qc-paint-fill-b: var(--qc-primary-4);
+  --qc-paint-fill-c: var(--qc-primary-5);
+  --qc-paint-stroke-a: var(--qc-primary-4);
+  --qc-paint-stroke-b: var(--qc-primary-5);
+  --qc-paint-stroke-c: var(--qc-primary-6);
+}
+
+.qc-painted-family-secondary {
+  --qc-paint-fill-a: var(--qc-secondary-3);
+  --qc-paint-fill-b: var(--qc-secondary-4);
+  --qc-paint-fill-c: var(--qc-secondary-5);
+  --qc-paint-stroke-a: var(--qc-secondary-4);
+  --qc-paint-stroke-b: var(--qc-secondary-5);
+  --qc-paint-stroke-c: var(--qc-secondary-6);
+}
+
+.qc-painted-family-tertiary {
+  --qc-paint-fill-a: var(--qc-tertiary-3);
+  --qc-paint-fill-b: var(--qc-tertiary-4);
+  --qc-paint-fill-c: var(--qc-tertiary-5);
+  --qc-paint-stroke-a: var(--qc-tertiary-4);
+  --qc-paint-stroke-b: var(--qc-tertiary-5);
+  --qc-paint-stroke-c: var(--qc-tertiary-6);
+}
+
+.qc-painted-family-blue {
+  --qc-paint-fill-a: var(--qc-blue-3);
+  --qc-paint-fill-b: var(--qc-blue-4);
+  --qc-paint-fill-c: var(--qc-blue-5);
+  --qc-paint-stroke-a: var(--qc-blue-4);
+  --qc-paint-stroke-b: var(--qc-blue-5);
+  --qc-paint-stroke-c: var(--qc-blue-6);
+}
+
+.qc-painted-family-correct {
+  --qc-paint-fill-a: var(--qc-correct-2);
+  --qc-paint-fill-b: var(--qc-correct-3);
+  --qc-paint-fill-c: var(--qc-correct-4);
+  --qc-paint-stroke-a: var(--qc-correct-3);
+  --qc-paint-stroke-b: var(--qc-correct-4);
+  --qc-paint-stroke-c: var(--qc-correct-5);
+}
+
+.qc-painted-family-destructive {
+  --qc-paint-fill-a: var(--qc-incorrect-3);
+  --qc-paint-fill-b: var(--qc-incorrect-4);
+  --qc-paint-fill-c: var(--qc-incorrect-5);
+  --qc-paint-stroke-a: var(--qc-incorrect-4);
+  --qc-paint-stroke-b: var(--qc-incorrect-5);
+  --qc-paint-stroke-c: var(--qc-incorrect-6);
+}
+
+.qc-painted-family-canvas {
+  --qc-paint-fill-a: var(--qc-canvas-3);
+  --qc-paint-fill-b: var(--qc-canvas-4);
+  --qc-paint-fill-c: var(--qc-canvas-5);
+  --qc-paint-stroke-a: var(--qc-canvas-4);
+  --qc-paint-stroke-b: var(--qc-canvas-5);
+  --qc-paint-stroke-c: var(--qc-canvas-6);
+}
+
+.qc-painted-family-outlined {
+  --qc-paint-fill-a: var(--qc-canvas-1);
+  --qc-paint-fill-b: var(--qc-canvas-2);
+  --qc-paint-fill-c: var(--qc-canvas-3);
+  --qc-paint-stroke-a: var(--qc-canvas-7);
+  --qc-paint-stroke-b: var(--qc-canvas-7);
+  --qc-paint-stroke-c: var(--qc-canvas-7);
+}

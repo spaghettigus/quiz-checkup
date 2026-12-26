@@ -1,0 +1,32 @@
+---
+import '../styles/tokens.css';
+import '../styles/fonts.css';
+import '../styles/primitives.css';
+import '../styles/painted.css';
+import '../styles/checkup.css';
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+const faviconHref = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/favicon.svg`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" type="image/svg+xml" href={faviconHref} />
+    <title>{title}</title>
+  </head>
+  <body id="top">
+    <div class="qc-shell">
+      <slot />
+    </div>
+  </body>
+</html>

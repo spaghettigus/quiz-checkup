@@ -1,0 +1,4 @@
+# Toolchain versions for local work and CI. `mise install` fetches both.
+[tools]
+node = "22"
+just = "1"

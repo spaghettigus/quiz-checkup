@@ -1,0 +1,60 @@
+---
+import DiceBadge from './DiceBadge.astro';
+---
+
+<section id="methodology" class="qc-card-paper" aria-labelledby="methodology-heading">
+  <div class="qc-col">
+    <div>
+      <h2 id="methodology-heading">What these checks catch — and where they stop</h2>
+      <p class="qc-hero-lead">
+        Every check below runs deterministically in your browser with zero model calls and zero
+        outbound network requests. Anything code cannot settle exactly is left to a person rather
+        than marked wrong.
+      </p>
+    </div>
+
+    <div class="qc-guide-grid">
+      <article class="qc-card-lifted qc-guide-card">
+        <h3 class="qc-guide-title">
+          <DiceBadge type="d6" family="correct" size={24} />
+          <span>Exact math, never guesses</span>
+        </h3>
+        <p class="qc-guide-text">
+          Arithmetic on exact rational numbers and polynomials checks whether the marked answer
+          matches the question and whether a second option also matches (such as <code>7/8</code>{
+            ' '
+          }
+          beside <code>0.875</code>). Square roots, units, and word problems are marked{' '}
+          <strong>Skipped</strong> so a teacher reviews them instead of trusting a guess.
+        </p>
+      </article>
+
+      <article class="qc-card-lifted qc-guide-card">
+        <h3 class="qc-guide-title">
+          <DiceBadge type="d6" family="blue" size={24} />
+          <span>Quotes &amp; item-writing hygiene</span>
+        </h3>
+        <p class="qc-guide-text">
+          Passage quotes allow typography differences (curly quotes, em dashes, line breaks) and
+          reject even a single changed letter. Structural checks follow Haladyna et al. (2002):
+          length cues, catch-all options, unemphasized negative stems, duplicate choices, unfilled
+          placeholders, and whole-quiz longest-answer bias.
+        </p>
+      </article>
+
+      <article class="qc-card-lifted qc-guide-card">
+        <h3 class="qc-guide-title">
+          <DiceBadge type="d6" family="secondary" size={24} />
+          <span>Reading class answers safely</span>
+        </h3>
+        <p class="qc-guide-text">
+          Classical item analysis computes difficulty, corrected item-total discrimination, and
+          Cronbach’s alpha (Cronbach, 1951; verified against Rizopoulos, 2006). An option is flagged
+          as a suspect key only when more students picked it than the key <em>and</em> it tracks with
+          stronger rest-of-quiz scores. On hard 10-item quizzes with 30 students, treat flags as a prompt
+          to re-read rather than a verdict.
+        </p>
+      </article>
+    </div>
+  </div>
+</section>

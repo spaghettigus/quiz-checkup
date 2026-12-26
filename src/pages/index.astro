@@ -1,0 +1,135 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Header from '../components/astro/Header.astro';
+import DiceBadge from '../components/astro/DiceBadge.astro';
+import GuideSection from '../components/astro/GuideSection.astro';
+import Footer from '../components/astro/Footer.astro';
+import BeforeClassBench from '../components/react/BeforeClassBench';
+import AfterClassAutopsy from '../components/svelte/AfterClassAutopsy.svelte';
+---
+
+<BaseLayout
+  title="Quiz Checkup — Browser-only pre-flight & post-flight quiz inspection"
+  description="Deterministic pre-flight math, quotation grounding, and item-writing checks plus browser-local classical item analysis and Cronbach's alpha for educators."
+>
+  <Header />
+
+  <main class="qc-main">
+    <section class="qc-hero" aria-labelledby="page-title">
+      <div class="qc-hero-top">
+        <div class="qc-col">
+          <h1 id="page-title" class="qc-hero-title">
+            Check a quiz before students see it — and read what their answers reveal.
+          </h1>
+          <p class="qc-hero-lead">
+            Exact math verification, quotation grounding, item-writing checks, and classical test
+            theory running locally in your browser with zero login and zero uploads.
+          </p>
+        </div>
+      </div>
+
+      <div class="qc-mode-bar">
+        <div class="qc-tab-list" role="tablist" aria-label="Checkup mode" data-qc-tabs>
+          <button
+            type="button"
+            role="tab"
+            id="tab-before"
+            class="qc-tab qc-focus-ring"
+            aria-selected="true"
+            aria-controls="panel-before"
+            data-tab-value="before"
+          >
+            <DiceBadge type="d6" family="primary" size={20} />
+            <span>Before Class</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-after"
+            class="qc-tab qc-focus-ring"
+            aria-selected="false"
+            aria-controls="panel-after"
+            tabindex="-1"
+            data-tab-value="after"
+          >
+            <DiceBadge type="d6" family="secondary" size={20} />
+            <span>After Class</span>
+          </button>
+        </div>
+        <span class="qc-island-tag">
+          Astro shell · React pre-flight bench · Svelte post-flight autopsy
+        </span>
+      </div>
+    </section>
+
+    <section id="panel-before" role="tabpanel" aria-labelledby="tab-before" data-tab-panel="before">
+      <BeforeClassBench client:load />
+    </section>
+
+    <section
+      id="panel-after"
+      role="tabpanel"
+      aria-labelledby="tab-after"
+      data-tab-panel="after"
+      class="qc-hidden"
+    >
+      <AfterClassAutopsy client:idle />
+    </section>
+
+    <GuideSection />
+  </main>
+
+  <Footer />
+</BaseLayout>
+
+<script>
+  const tabList = document.querySelector<HTMLElement>('[data-qc-tabs]');
+  if (tabList) {
+    const triggers = Array.from(tabList.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    const panels = Array.from(document.querySelectorAll<HTMLElement>('[data-tab-panel]'));
+
+    const activate = (value: string, focusTrigger = false) => {
+      for (const trigger of triggers) {
+        const active = trigger.dataset.tabValue === value;
+        trigger.setAttribute('aria-selected', active ? 'true' : 'false');
+        trigger.setAttribute('tabindex', active ? '0' : '-1');
+        if (active && focusTrigger) trigger.focus();
+      }
+      for (const panel of panels) {
+        const active = panel.dataset.tabPanel === value;
+        panel.classList.toggle('qc-hidden', !active);
+      }
+    };
+
+    const syncFromHash = () => {
+      const hash = window.location.hash.replace(/^#/, '');
+      if (hash === 'before' || hash === 'after') activate(hash);
+    };
+
+    syncFromHash();
+    window.addEventListener('hashchange', syncFromHash);
+
+    triggers.forEach((trigger, index) => {
+      trigger.addEventListener('click', () => {
+        const val = trigger.dataset.tabValue;
+        if (val) activate(val);
+      });
+      trigger.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+          event.preventDefault();
+          const step = event.key === 'ArrowRight' ? 1 : -1;
+          const next = triggers[(index + step + triggers.length) % triggers.length];
+          if (next?.dataset.tabValue) activate(next.dataset.tabValue, true);
+        } else if (event.key === 'Home') {
+          event.preventDefault();
+          const first = triggers[0];
+          if (first?.dataset.tabValue) activate(first.dataset.tabValue, true);
+        } else if (event.key === 'End') {
+          event.preventDefault();
+          const last = triggers[triggers.length - 1];
+          if (last?.dataset.tabValue) activate(last.dataset.tabValue, true);
+        }
+      });
+    });
+  }
+</script>

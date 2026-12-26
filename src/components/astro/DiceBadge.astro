@@ -1,0 +1,111 @@
+---
+import {
+  D20_BRAND_FILLS,
+  D20_BRAND_STROKES,
+  diceGeometry,
+  innerStrokeWidthFor,
+  type D4Direction,
+  type DieType,
+} from '../../geometry/dice';
+
+export type DiceFamily =
+  | 'primary'
+  | 'secondary'
+  | 'tertiary'
+  | 'blue'
+  | 'correct'
+  | 'destructive'
+  | 'canvas'
+  | 'outlined'
+  | 'brand';
+
+interface Props {
+  type?: DieType;
+  family?: DiceFamily;
+  size?: number;
+  direction?: D4Direction;
+  label?: string;
+  class?: string;
+}
+
+const {
+  type = 'd6',
+  family = type === 'd20' ? 'brand' : 'primary',
+  size = 28,
+  direction = 'up',
+  label,
+  class: className = '',
+} = Astro.props;
+
+const g = diceGeometry(type, direction);
+const isBrand = type === 'd20' || family === 'brand';
+const SLOT = ['a', 'b', 'c'] as const;
+const toView = (px: number) => (px * 100) / size;
+const strokeWidth = toView(innerStrokeWidthFor(size)) * 2;
+const uidSeed = `${type}-${family}-${direction}-${size}-${label ?? ''}-${className}`;
+let uidHash = 2166136261;
+for (let i = 0; i < uidSeed.length; i++) {
+  uidHash ^= uidSeed.charCodeAt(i);
+  uidHash = Math.imul(uidHash, 16777619);
+}
+const uid = `qc-${type}-${family}-${direction}-${(uidHash >>> 0).toString(36)}`;
+
+const faces = g.faces.map((pts, i) => ({
+  points: pts.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' '),
+  fill: isBrand
+    ? (D20_BRAND_FILLS[i % D20_BRAND_FILLS.length] as string)
+    : `var(--qc-paint-fill-${SLOT[g.slots[i] ?? 0]})`,
+  stroke: isBrand
+    ? (D20_BRAND_STROKES[i % D20_BRAND_STROKES.length] as string)
+    : `var(--qc-paint-stroke-${SLOT[g.slots[i] ?? 0]})`,
+  clipId: `${uid}-f${i}`,
+}));
+
+const classes = ['qc-painted', isBrand ? '' : `qc-painted-family-${family}`, className]
+  .filter(Boolean)
+  .join(' ');
+---
+
+<svg
+  class={classes}
+  viewBox={g.viewBox.join(' ')}
+  width={size}
+  height={size}
+  role={label ? 'img' : undefined}
+  aria-label={label}
+  aria-hidden={label ? undefined : 'true'}
+>
+  <defs>
+    <clipPath id={`${uid}-hull`}>
+      <path d={g.silhouettePath}></path>
+    </clipPath>
+    {
+      faces.map((f) => (
+        <clipPath id={f.clipId}>
+          <polygon points={f.points} />
+        </clipPath>
+      ))
+    }
+  </defs>
+  <g clip-path={`url(#${uid}-hull)`}>
+    {faces.map((f) => <polygon points={f.points} fill={f.fill} stroke="none" />)}
+    {
+      faces.map((f) => (
+        <polygon
+          points={f.points}
+          fill="none"
+          stroke={f.stroke}
+          stroke-width={strokeWidth}
+          stroke-linejoin="miter"
+          clip-path={`url(#${f.clipId})`}
+        />
+      ))
+    }
+  </g>
+  <path
+    d={g.silhouettePath}
+    fill="none"
+    stroke="var(--qc-canvas-10)"
+    stroke-width={toView(1.5) * 2}
+    clip-path={`url(#${uid}-hull)`}></path>
+</svg>

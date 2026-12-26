@@ -1,0 +1,290 @@
+/**
+ * Checks that a quotation occurs in a source text and resolves it to an exact code-point span.
+ * Accepts differences in typography (smart quotes, dashes, ellipses, whitespace runs, invisible
+ * characters) and nothing else. All offsets are Unicode code-point indices with `end` exclusive.
+ */
+import { sha256Hex } from './sha256';
+
+export type Match = {
+  readonly start: number;
+  readonly end: number;
+  readonly slice: string;
+  readonly matchedFolded: boolean;
+};
+
+export type VerifyResult =
+  ({ readonly found: true; readonly occurrences: number } & Match) | { readonly found: false };
+
+export type Target = { readonly quote: string; readonly occurrence?: number };
+
+export type ResolveLimits = { readonly maxWords?: number; readonly maxTargets?: number };
+
+export type DropReason =
+  | 'over_target_limit'
+  | 'empty_quote'
+  | 'not_found'
+  | 'bad_occurrence'
+  | 'ambiguous'
+  | 'crosses_paragraph'
+  | 'no_words'
+  | 'too_many_words'
+  | 'overlaps_earlier';
+
+export type Anchor = Match & { readonly target: number };
+
+export type Resolution = {
+  readonly contentHash: string;
+  readonly anchors: readonly Anchor[];
+  readonly dropped: readonly { readonly target: number; readonly reason: DropReason }[];
+};
+
+const DEFAULT_MAX_WORDS = 12;
+const DEFAULT_MAX_TARGETS = 8;
+
+const DELETED = new Set([0x200b, 0x200c, 0x200d, 0x2060, 0xfeff, 0x00ad]);
+const SINGLE_QUOTES = new Set([0x2018, 0x2019, 0x201a, 0x2032]);
+const DOUBLE_QUOTES = new Set([0x201c, 0x201d, 0x201e, 0x2033, 0x00ab, 0x00bb]);
+const DASHES = new Set([0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2212]);
+const ELLIPSIS = 0x2026;
+
+function isWhitespace(point: string): boolean {
+  const code = point.codePointAt(0) ?? -1;
+  return (
+    code === 0x09 ||
+    code === 0x0a ||
+    code === 0x0d ||
+    code === 0x20 ||
+    code === 0xa0 ||
+    (code >= 0x2002 && code <= 0x200a) ||
+    code === 0x202f ||
+    code === 0x3000
+  );
+}
+
+const WORD_CHARACTER = /^[\p{L}\p{M}\p{N}]$/u;
+
+function isWordCharacter(point: string | undefined): boolean {
+  return point !== undefined && WORD_CHARACTER.test(point);
+}
+
+type Folded = {
+  readonly points: string[];
+  readonly starts: number[];
+  readonly ends: number[];
+};
+
+function fold(source: readonly string[]): Folded {
+  const folded: Folded = { points: [], starts: [], ends: [] };
+  const push = (point: string, start: number, end: number): void => {
+    folded.points.push(point);
+    folded.starts.push(start);
+    folded.ends.push(end);
+  };
+
+  let i = 0;
+  while (i < source.length) {
+    const point = source[i] as string;
+    const code = point.codePointAt(0) as number;
+
+    if (isWhitespace(point)) {
+      let last = i;
+      for (let j = i + 1; j < source.length; j++) {
+        const next = source[j] as string;
+        if (isWhitespace(next)) last = j;
+        else if (!DELETED.has(next.codePointAt(0) as number)) break;
+      }
+      push(' ', i, last + 1);
+      i = last + 1;
+      continue;
+    }
+
+    if (DELETED.has(code)) {
+      // Dropped without a trace.
+    } else if (SINGLE_QUOTES.has(code)) push("'", i, i + 1);
+    else if (DOUBLE_QUOTES.has(code)) push('"', i, i + 1);
+    else if (DASHES.has(code)) push('-', i, i + 1);
+    else if (code === ELLIPSIS) for (let k = 0; k < 3; k++) push('.', i, i + 1);
+    else push(point, i, i + 1);
+    i++;
+  }
+  return folded;
+}
+
+function trimWhitespace(points: readonly string[]): string[] {
+  let start = 0;
+  let end = points.length;
+  while (start < end && isWhitespace(points[start] as string)) start++;
+  while (end > start && isWhitespace(points[end - 1] as string)) end--;
+  return points.slice(start, end);
+}
+
+function findAll(haystack: readonly string[], needle: readonly string[]): number[] {
+  const failure: number[] = [0];
+  for (let i = 1, k = 0; i < needle.length; i++) {
+    while (k > 0 && needle[i] !== needle[k]) k = failure[k - 1] as number;
+    if (needle[i] === needle[k]) k++;
+    failure.push(k);
+  }
+
+  const found: number[] = [];
+  for (let i = 0, k = 0; i < haystack.length; i++) {
+    while (k > 0 && haystack[i] !== needle[k]) k = failure[k - 1] as number;
+    if (haystack[i] === needle[k]) k++;
+    if (k === needle.length) {
+      found.push(i - k + 1);
+      k = 0;
+    }
+  }
+  return found;
+}
+
+function assertText(text: string, what: string): void {
+  if (/\p{Surrogate}/u.test(text)) throw new RangeError(`${what} has an unpaired surrogate`);
+}
+
+type Needle = { readonly exact: string[]; readonly folded: string[] };
+
+function needleOf(quote: string): Needle | undefined {
+  assertText(quote, 'quote');
+  const exact = trimWhitespace(Array.from(quote));
+  const folded = trimWhitespace(fold(exact).points);
+  return exact.length === 0 || folded.length === 0 ? undefined : { exact, folded };
+}
+
+const isDeleted = (point: string | undefined): boolean =>
+  point !== undefined && DELETED.has(point.codePointAt(0) as number);
+
+class Source {
+  readonly points: string[];
+  private foldedText: Folded | undefined;
+
+  constructor(text: string) {
+    assertText(text, 'source');
+    this.points = Array.from(text);
+  }
+
+  get folded(): Folded {
+    this.foldedText ??= fold(this.points);
+    return this.foldedText;
+  }
+
+  slice(start: number, end: number): string {
+    return this.points.slice(start, end).join('');
+  }
+
+  private neighbor(at: number, step: 1 | -1): string | undefined {
+    let i = at;
+    while (isDeleted(this.points[i])) i += step;
+    return this.points[i];
+  }
+
+  private hasWordEdges(start: number, end: number): boolean {
+    let first = start;
+    while (first < end && isDeleted(this.points[first])) first++;
+    if (first === end) return true;
+    let last = end - 1;
+    while (isDeleted(this.points[last])) last--;
+    if (isWordCharacter(this.points[first]) && isWordCharacter(this.neighbor(first - 1, -1))) {
+      return false;
+    }
+    return !(isWordCharacter(this.points[last]) && isWordCharacter(this.neighbor(last + 1, 1)));
+  }
+
+  matches({ exact, folded }: Needle): Match[] {
+    const toMatch = (start: number, end: number, matchedFolded: boolean): Match => ({
+      start,
+      end,
+      slice: this.slice(start, end),
+      matchedFolded,
+    });
+
+    const exactMatches = findAll(this.points, exact)
+      .map((start) => toMatch(start, start + exact.length, false))
+      .filter((m) => this.hasWordEdges(m.start, m.end));
+    if (exactMatches.length > 0) return exactMatches;
+
+    const { points, starts, ends } = this.folded;
+    return findAll(points, folded)
+      .filter((at) => {
+        const last = at + folded.length - 1;
+        return starts[at - 1] !== starts[at] && starts[last + 1] !== starts[last];
+      })
+      .map((at) => toMatch(starts[at] as number, ends[at + folded.length - 1] as number, true))
+      .filter((m) => this.hasWordEdges(m.start, m.end));
+  }
+}
+
+export function findMatches(source: string, quote: string): Match[] {
+  const text = new Source(source);
+  const needle = needleOf(quote);
+  return needle === undefined ? [] : text.matches(needle);
+}
+
+export function verify(source: string, quote: string): VerifyResult {
+  const [first, ...rest] = findMatches(source, quote);
+  if (first === undefined) return { found: false };
+  return { found: true, ...first, occurrences: rest.length + 1 };
+}
+
+const BLANK_LINE = /\n[\t\r \u00a0\u2002-\u200a\u202f\u3000\u200b-\u200d\u2060\ufeff\u00ad]*\n/;
+
+function countWords(text: string): number {
+  let words = 0;
+  let inWord = false;
+  for (const point of text) {
+    const word = isWordCharacter(point);
+    if (word && !inWord) words++;
+    inWord = word;
+  }
+  return words;
+}
+
+export function resolve(
+  source: string,
+  targets: readonly Target[],
+  limits: ResolveLimits = {},
+): Resolution {
+  const maxWords = limits.maxWords ?? DEFAULT_MAX_WORDS;
+  const maxTargets = limits.maxTargets ?? DEFAULT_MAX_TARGETS;
+  const text = new Source(source);
+  for (const { quote } of targets) assertText(quote, 'quote');
+  const anchors: Anchor[] = [];
+  const dropped: { target: number; reason: DropReason }[] = [];
+
+  for (const [target, { quote, occurrence }] of targets.entries()) {
+    const reason = (): DropReason | Match => {
+      if (anchors.length >= maxTargets) return 'over_target_limit';
+      const needle = needleOf(quote);
+      if (needle === undefined) return 'empty_quote';
+      const found = text.matches(needle);
+      if (found.length === 0) return 'not_found';
+
+      let chosen: Match | undefined;
+      if (occurrence !== undefined) {
+        chosen = Number.isInteger(occurrence) ? found[occurrence] : undefined;
+        if (chosen === undefined) return 'bad_occurrence';
+      } else {
+        if (found.length > 1) return 'ambiguous';
+        chosen = found[0] as Match;
+      }
+
+      if (BLANK_LINE.test(chosen.slice)) return 'crosses_paragraph';
+      const words = countWords(chosen.slice);
+      if (words === 0) return 'no_words';
+      if (words > maxWords) return 'too_many_words';
+      const { start, end } = chosen;
+      if (anchors.some((a) => start < a.end && a.start < end)) return 'overlaps_earlier';
+      return chosen;
+    };
+
+    const outcome = reason();
+    if (typeof outcome === 'string') dropped.push({ target, reason: outcome });
+    else anchors.push({ target, ...outcome });
+  }
+
+  return {
+    contentHash: sha256Hex(source),
+    anchors,
+    dropped,
+  };
+}
