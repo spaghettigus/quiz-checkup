@@ -41,9 +41,9 @@ const FLAW_LABEL: Record<Flaw['kind'], string> = {
 };
 
 const SKIP_REASON_LABEL: Record<string, string> = {
-  key_skipped: 'Skipped — unsupported math',
-  option_skipped: 'Skipped — check option by hand',
-  given_not_in_stem: 'Skipped — claim not in stem',
+  key_skipped: 'Skipped: unsupported math',
+  option_skipped: 'Skipped: check option by hand',
+  given_not_in_stem: 'Skipped: claim not in stem',
 };
 
 function mathBadge(verdict: ClaimResult): { cls: string; text: string } {
@@ -59,7 +59,7 @@ function mathBadge(verdict: ClaimResult): { cls: string; text: string } {
   }
   return {
     cls: 'qc-chip qc-chip-blue',
-    text: SKIP_REASON_LABEL[verdict.reason] ?? 'Skipped — review by hand',
+    text: SKIP_REASON_LABEL[verdict.reason] ?? 'Skipped: review by hand',
   };
 }
 

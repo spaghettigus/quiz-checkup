@@ -7,7 +7,7 @@ Why each boundary sits where it does, what it costs, and what the app deliberate
 Teachers are right to be skeptical of pasting student answers into a web form. Rather than asking anyone to trust a
 privacy policy, the site removes the server and locks down the page:
 
-- Static output only — no backend, no database, no login, no analytics, and no external font or CDN requests.
+- Static output only: no backend, no database, no login, no analytics, and no external font or CDN requests.
 - `astro.config.mjs` emits a Content Security Policy with `default-src 'self'`, `connect-src 'none'`, `form-action 'none'`,
   `object-src 'none'`, and SHA-256 hashes for scripts and stylesheets with zero `'unsafe-inline'`.
 - `tests/e2e/checkup.spec.ts` checks both the passive guarantee (zero network requests after load) and the active one
@@ -17,7 +17,7 @@ privacy policy, the site removes the server and locks down the page:
   and per-question point columns) before building the response matrix, and the UI lets the teacher inspect and toggle
   every column directly in case an export uses an unfamiliar header.
 
-## 2. Two Frameworks Behind One Engine — Honest Tradeoff
+## 2. Two Frameworks Behind One Engine: Honest Tradeoff
 
 One framework would do here. I built the Before Class workbench in **React 19** (`client:load`) and the After Class
 workbench in **Svelte 5** (`client:idle`) inside an **Astro 7** static shell to demonstrate one pure-TypeScript engine

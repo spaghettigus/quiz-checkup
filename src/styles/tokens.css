@@ -1,10 +1,10 @@
 /* =========================================================================
-   Quiz Checkup Design Tokens — 7-Shade Palette, Paper Stock, Fluid Scales
+   Quiz Checkup Design Tokens: 7-Shade Palette, Paper Stock, Fluid Scales
    Pure CSS architecture, zero Tailwind, zero inline style="" dependencies.
    ========================================================================= */
 
 :root {
-  /* Primary (Sunset) — 7 shades, 1=lightest → 7=deepest */
+  /* Primary (Sunset): 7 shades, 1=lightest → 7=deepest */
   --qc-primary-1: #fff5f9;
   --qc-primary-2: #feeff3;
   --qc-primary-3: #fedde6;
@@ -67,7 +67,7 @@
   --qc-incorrect-6: #e77c76;
   --qc-incorrect-7: #de625c;
 
-  /* Canvas neutrals — 10 shades (pure white → pure black) */
+  /* Canvas neutrals: 10 shades (pure white → pure black) */
   --qc-canvas-1: #ffffff;
   --qc-canvas-2: #f8f8f8;
   --qc-canvas-3: #ededed;

@@ -39,7 +39,7 @@ export default function PassageHighlighter({ passage, quotes }: Props) {
         start: res.start,
         end: res.end,
         matchedFolded: res.matchedFolded,
-        label: `${ref.questionId} (${ref.location}) — ${res.matchedFolded ? 'matched after typography folding' : 'exact match'}`,
+        label: `${ref.questionId} (${ref.location}): ${res.matchedFolded ? 'matched after typography folding' : 'exact match'}`,
       });
     } else {
       missing.push(ref);
