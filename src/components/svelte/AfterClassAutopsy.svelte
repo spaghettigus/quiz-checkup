@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     CLASS_CSV_SAMPLE,
+    LSAT_PUBLISHED,
     buildLsat1000Csv,
     cronbachAlpha,
     itemAnalysis,
@@ -14,13 +15,23 @@
 
   let csvText = $state(CLASS_CSV_SAMPLE);
   let keyOverrides = $state<Record<number, number>>({});
+  let keyConfirmed = $state(false);
+  let ignoredOverrides = $state<number[]>([]);
+  let includedOverrides = $state<number[]>([]);
   let selectedIndex = $state<number | null>(3);
   let openMap = $state<Record<number, boolean>>({ 3: true });
   let showRawCsv = $state(false);
+  let showColumns = $state(false);
+  let isLsatDataset = $state(false);
   let isDragging = $state(false);
   let uploadError = $state<string | null>(null);
 
-  const parsed = $derived(parseClassCsv(csvText));
+  const parsed = $derived(
+    parseClassCsv(csvText, {
+      ignoredColumns: new Set(ignoredOverrides),
+      includedColumns: new Set(includedOverrides),
+    }),
+  );
 
   const effectiveKey = $derived(
     parsed.key.map((orig, idx) =>
@@ -31,6 +42,7 @@
   );
 
   const hasOverrides = $derived(Object.keys(keyOverrides).length > 0);
+  const suspectCheckActive = $derived(parsed.keyDetected || hasOverrides || keyConfirmed);
 
   const baselineAlpha = $derived.by(() => {
     if (parsed.answers.length < 2 || parsed.key.length < 2) return null;
@@ -40,6 +52,11 @@
   const stats = $derived.by(() => {
     if (parsed.answers.length < 2 || effectiveKey.length < 2) return null;
     return itemAnalysis(parsed.answers, effectiveKey, { corrected: true });
+  });
+
+  const uncorrectedStats = $derived.by(() => {
+    if (!isLsatDataset || parsed.answers.length < 2 || effectiveKey.length < 2) return null;
+    return itemAnalysis(parsed.answers, effectiveKey, { corrected: false });
   });
 
   const scores = $derived.by(() => {
@@ -59,7 +76,9 @@
     return sum / scores.length;
   });
 
-  const suspectCount = $derived(stats ? stats.filter((s) => s.betterOption !== null).length : 0);
+  const suspectCount = $derived(
+    stats && suspectCheckActive ? stats.filter((s) => s.betterOption !== null).length : 0,
+  );
 
   const plotPoints = $derived(
     stats
@@ -81,8 +100,10 @@
         isOverridden: Object.prototype.hasOwnProperty.call(keyOverrides, index),
       }))
       .sort((a, b) => {
-        const aTier = a.stats.betterOption !== null ? 0 : a.isOverridden ? 1 : 2;
-        const bTier = b.stats.betterOption !== null ? 0 : b.isOverridden ? 1 : 2;
+        const aTier =
+          suspectCheckActive && a.stats.betterOption !== null ? 0 : a.isOverridden ? 1 : 2;
+        const bTier =
+          suspectCheckActive && b.stats.betterOption !== null ? 0 : b.isOverridden ? 1 : 2;
         if (aTier !== bTier) return aTier - bTier;
         const aR = a.stats.discrimination ?? 2;
         const bR = b.stats.discrimination ?? 2;
@@ -111,14 +132,36 @@
     return `Large sample (n = ${n}): difficulty, discrimination, and Cronbach's alpha are stable enough to compare items directly.`;
   });
 
-  function resetSelectionForCsv(nextCsv: string) {
+  const lsatComparison = $derived.by(() => {
+    if (!isLsatDataset || !stats || !uncorrectedStats || stats.length !== 5) return null;
+    const scale = Math.sqrt((parsed.studentCount - 1) / parsed.studentCount);
+    return stats.map((st, idx) => {
+      const unc = uncorrectedStats[idx]?.discrimination ?? 0;
+      return {
+        label: `LSAT ${idx + 1}`,
+        publishedP: LSAT_PUBLISHED.difficulties[idx] ?? 0,
+        computedP: st.difficulty,
+        publishedR: LSAT_PUBLISHED.uncorrectedR[idx] ?? 0,
+        computedUncorrectedR: unc * scale,
+        computedCorrectedR: st.discrimination ?? 0,
+      };
+    });
+  });
+
+  function resetSelectionForCsv(nextCsv: string, lsatFlag = false) {
+    isLsatDataset = lsatFlag;
+    keyConfirmed = false;
+    ignoredOverrides = [];
+    includedOverrides = [];
     const nextParsed = parseClassCsv(nextCsv);
     if (nextParsed.answers.length >= 2 && nextParsed.key.length >= 2) {
       const nextStats = itemAnalysis(nextParsed.answers, nextParsed.key, { corrected: true });
       const suspects =
-        nextStats
-          ?.map((st, idx) => (st.betterOption !== null ? idx : -1))
-          .filter((idx) => idx >= 0) ?? [];
+        nextParsed.keyDetected && nextStats
+          ? nextStats
+              .map((st, idx) => (st.betterOption !== null ? idx : -1))
+              .filter((idx) => idx >= 0)
+          : [];
       if (suspects.length > 0) {
         selectedIndex = suspects[0] ?? 0;
         openMap = Object.fromEntries(suspects.map((idx) => [idx, true]));
@@ -136,7 +179,7 @@
     csvText = CLASS_CSV_SAMPLE;
     keyOverrides = {};
     uploadError = null;
-    resetSelectionForCsv(CLASS_CSV_SAMPLE);
+    resetSelectionForCsv(CLASS_CSV_SAMPLE, false);
   }
 
   function loadLsatBenchmark() {
@@ -144,16 +187,35 @@
     csvText = lsat;
     keyOverrides = {};
     uploadError = null;
-    resetSelectionForCsv(lsat);
+    resetSelectionForCsv(lsat, true);
   }
 
   function clearCsv() {
     csvText = '';
     keyOverrides = {};
+    keyConfirmed = false;
+    ignoredOverrides = [];
+    includedOverrides = [];
+    isLsatDataset = false;
     selectedIndex = null;
     openMap = {};
     showRawCsv = true;
     uploadError = null;
+  }
+
+  function toggleColumn(colIndex: number, currentlyIgnored: boolean) {
+    keyOverrides = {};
+    if (currentlyIgnored) {
+      ignoredOverrides = ignoredOverrides.filter((i) => i !== colIndex);
+      if (!includedOverrides.includes(colIndex)) {
+        includedOverrides = [...includedOverrides, colIndex];
+      }
+    } else {
+      includedOverrides = includedOverrides.filter((i) => i !== colIndex);
+      if (!ignoredOverrides.includes(colIndex)) {
+        ignoredOverrides = [...ignoredOverrides, colIndex];
+      }
+    }
   }
 
   function toggleCard(idx: number) {
@@ -187,7 +249,7 @@
     const text = await file.text();
     csvText = text;
     keyOverrides = {};
-    resetSelectionForCsv(text);
+    resetSelectionForCsv(text, false);
   }
 
   function handleFileChange(event: Event) {
@@ -223,7 +285,7 @@
       >
         LSAT-1000 (Rizopoulos, 2006)
       </button>
-      <button type="button" class="qc-btn qc-btn-canvas qc-focus-ring" onclick={clearCsv}>
+      <button type="button" class="qc-btn qc-btn-subtle qc-focus-ring" onclick={clearCsv}>
         Clear
       </button>
     </div>
@@ -231,7 +293,7 @@
     {#if hasOverrides}
       <button
         type="button"
-        class="qc-btn qc-btn-secondary qc-focus-ring"
+        class="qc-btn qc-btn-subtle qc-focus-ring"
         onclick={() => {
           keyOverrides = {};
         }}
@@ -245,12 +307,12 @@
     <div class="qc-card-family-correct qc-alert" role="status" data-testid="pii-strip-banner">
       <span class="qc-alert-title">
         <DiceSvg type="d6" family="correct" size={20} />
-        <span>Processed locally — student identifiers ignored in memory</span>
+        <span>Processed locally — identifier &amp; metadata columns ignored in memory</span>
       </span>
       <p class="qc-alert-copy">
-        Dropped locally before analysis:
+        Ignored before analysis:
         <strong class="qc-mono">{parsed.strippedColumns.join(', ')}</strong>. Nothing leaves your
-        browser.
+        browser. Review or toggle columns below if your export uses a different header.
       </p>
     </div>
   {/if}
@@ -273,7 +335,7 @@
   {/if}
 
   {#if stats && scores}
-    <div class="qc-metrics-grid" aria-label="Post-flight psychometric summary">
+    <div class="qc-metrics-grid" aria-label="After-class item-analysis summary">
       <div
         class={alpha !== null && alpha < 0.5
           ? 'qc-card-family-tertiary qc-metric-card'
@@ -287,8 +349,10 @@
         <div class="qc-metric-body">
           <span class="qc-metric-value" data-testid="metric-alpha">
             {alpha === null ? '—' : alpha.toFixed(2)}
-            {#if alphaDelta !== null}
-              <span class="qc-chip qc-chip-correct">
+            {#if alphaDelta !== null && Math.abs(alphaDelta) >= 0.005}
+              <span
+                class={alphaDelta >= 0 ? 'qc-chip qc-chip-correct' : 'qc-chip qc-chip-destructive'}
+              >
                 {alphaDelta >= 0 ? '+' : ''}{alphaDelta.toFixed(2)}
               </span>
             {/if}
@@ -298,14 +362,24 @@
       </div>
 
       <div
-        class={suspectCount > 0
-          ? 'qc-card-family-destructive qc-metric-card'
-          : 'qc-card-lifted qc-metric-card'}
+        class={!suspectCheckActive
+          ? 'qc-card-family-tertiary qc-metric-card'
+          : suspectCount > 0
+            ? 'qc-card-family-destructive qc-metric-card'
+            : 'qc-card-lifted qc-metric-card'}
       >
-        <DiceSvg type="d6" family={suspectCount > 0 ? 'destructive' : 'canvas'} size={30} />
+        <DiceSvg
+          type="d6"
+          family={!suspectCheckActive ? 'tertiary' : suspectCount > 0 ? 'destructive' : 'canvas'}
+          size={30}
+        />
         <div class="qc-metric-body">
-          <span class="qc-metric-value" data-testid="metric-suspects">{suspectCount}</span>
-          <span class="qc-metric-label">Suspect keys (better option)</span>
+          <span class="qc-metric-value" data-testid="metric-suspects">
+            {suspectCheckActive ? suspectCount : 'Paused'}
+          </span>
+          <span class="qc-metric-label">
+            {suspectCheckActive ? 'Suspect keys (better option)' : 'Confirm key to check'}
+          </span>
         </div>
       </div>
 
@@ -335,46 +409,52 @@
     </div>
   {/if}
 
+  {#if lsatComparison && alpha !== null}
+    <div class="qc-card-family-blue qc-alert" data-testid="lsat-verification-panel">
+      <span class="qc-alert-title">
+        <DiceSvg type="d6" family="blue" size={20} />
+        <span>Live benchmark — published vs. computed ({LSAT_PUBLISHED.citation})</span>
+      </span>
+      <p class="qc-alert-copy">
+        Cronbach’s α computed from these 1,000 rows is <strong class="qc-mono"
+          >{alpha.toFixed(3)}</strong
+        >
+        (matches <strong class="qc-mono">{LSAT_PUBLISHED.alphaFromTotals.toFixed(3)}</strong> derived
+        from the published score distribution). The paper prints uncorrected item-total correlations (including
+        the item in its own total); removing the item drops all five below 0.20 on a 5-item test, which
+        is why the cards below label them weak separators.
+      </p>
+      <div class="qc-table-wrap">
+        <table class="qc-verify-table">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Published p</th>
+              <th>Computed p</th>
+              <th>Published r (uncorr.)</th>
+              <th>Computed r (uncorr.)</th>
+              <th>Corrected r</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each lsatComparison as row (row.label)}
+              <tr>
+                <td>{row.label}</td>
+                <td>{row.publishedP.toFixed(3)}</td>
+                <td>{row.computedP.toFixed(3)}</td>
+                <td>{row.publishedR.toFixed(3)}</td>
+                <td>{row.computedUncorrectedR.toFixed(3)}</td>
+                <td>{row.computedCorrectedR.toFixed(3)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {/if}
+
   <div class="qc-split">
     <div class="qc-col qc-col-sticky">
-      {#if stats}
-        <ItemScatterPlot points={plotPoints} {selectedIndex} onSelect={selectFromPlot} />
-      {/if}
-
-      {#if parsed.questionLabels.length > 0}
-        <div class="qc-card-panel qc-col">
-          <div class="qc-field-header">
-            <span class="qc-label">Answer key (click any item to run a what-if check)</span>
-            <span class="qc-hint">
-              {parsed.keyDetected ? 'Detected from KEY row' : 'Modal fallback — confirm'}
-            </span>
-          </div>
-          <div class="qc-key-strip">
-            {#each parsed.questionLabels as qLabel, qIdx (qIdx)}
-              {@const isEdited = Object.prototype.hasOwnProperty.call(keyOverrides, qIdx)}
-              <div class="qc-key-cell">
-                <label for={`key-sel-${qIdx}`} class="qc-key-cell-label" title={qLabel}>
-                  Q{qIdx + 1}
-                </label>
-                <select
-                  id={`key-sel-${qIdx}`}
-                  class={isEdited
-                    ? 'qc-key-select qc-key-select-edited qc-focus-ring'
-                    : 'qc-key-select qc-focus-ring'}
-                  value={effectiveKey[qIdx]}
-                  onchange={(e) =>
-                    setQuestionKey(qIdx, Number((e.currentTarget as HTMLSelectElement).value))}
-                >
-                  {#each parsed.optionLabels[qIdx] ?? [] as optLabel, optIdx (optIdx)}
-                    <option value={optIdx}>{optLabel}</option>
-                  {/each}
-                </select>
-              </div>
-            {/each}
-          </div>
-        </div>
-      {/if}
-
       <div
         class="qc-dropzone"
         role="region"
@@ -392,7 +472,7 @@
         <div class="qc-field-header">
           <span class="qc-label">Drop or paste a response CSV / TSV</span>
           <div class="qc-toolbar-group">
-            <label class="qc-btn qc-btn-blue qc-focus-ring qc-file-label">
+            <label class="qc-btn qc-btn-blue qc-file-label">
               <span>Choose CSV file</span>
               <input
                 type="file"
@@ -403,20 +483,56 @@
             </label>
             <button
               type="button"
-              class="qc-btn qc-btn-canvas qc-focus-ring"
+              class="qc-btn qc-btn-subtle qc-focus-ring"
               aria-expanded={showRawCsv}
               onclick={() => {
                 showRawCsv = !showRawCsv;
               }}
             >
-              {showRawCsv ? 'Hide raw CSV' : 'Edit / paste CSV'}
+              {showRawCsv ? 'Hide CSV' : 'Paste CSV'}
             </button>
           </div>
         </div>
         <span class="qc-hint">
-          Works with Google Forms, Canvas, Schoology, or spreadsheet copy-paste. Include a
-          <code>KEY</code> row or confirm the answer key above.
+          One column per question. Ignores common student ID, Google Forms <code>[Score]</code
+          >/<code>[Feedback]</code>, and Canvas metadata columns. Include a <code>KEY</code> row or confirm
+          the answer key below.
         </span>
+
+        {#if parsed.allColumns.length > 0}
+          <div>
+            <button
+              type="button"
+              class="qc-btn qc-btn-subtle qc-focus-ring"
+              aria-expanded={showColumns}
+              data-testid="toggle-columns-btn"
+              onclick={() => {
+                showColumns = !showColumns;
+              }}
+            >
+              {showColumns
+                ? 'Hide column filter'
+                : `Confirm columns (${parsed.questionLabels.length} questions, ${parsed.allColumns.filter((c) => c.ignored).length} ignored)`}
+            </button>
+          </div>
+
+          {#if showColumns}
+            <div class="qc-col-toggles" data-testid="column-toggles">
+              {#each parsed.allColumns as col (col.index)}
+                <button
+                  type="button"
+                  class={col.ignored
+                    ? 'qc-col-toggle qc-col-toggle-ignored qc-focus-ring'
+                    : 'qc-col-toggle qc-focus-ring'}
+                  aria-pressed={!col.ignored}
+                  onclick={() => toggleColumn(col.index, col.ignored)}
+                >
+                  <span>{col.ignored ? 'Ignored:' : 'Question:'} {col.title}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+        {/if}
 
         {#if showRawCsv}
           <textarea
@@ -429,11 +545,66 @@
             oninput={() => {
               keyOverrides = {};
               uploadError = null;
-              resetSelectionForCsv(csvText);
+              resetSelectionForCsv(csvText, false);
             }}
           ></textarea>
         {/if}
       </div>
+
+      {#if stats}
+        <ItemScatterPlot points={plotPoints} {selectedIndex} onSelect={selectFromPlot} />
+      {/if}
+
+      {#if parsed.questionLabels.length > 0}
+        <div class="qc-card-panel qc-col">
+          <div class="qc-field-header">
+            <span class="qc-label">Answer key (edit any item for a what-if check)</span>
+            <span class="qc-hint">
+              {parsed.keyDetected
+                ? 'Detected from KEY row'
+                : keyConfirmed
+                  ? 'Confirmed by teacher'
+                  : 'Modal fallback — confirm'}
+            </span>
+          </div>
+          {#if !parsed.keyDetected && !keyConfirmed}
+            <div>
+              <button
+                type="button"
+                class="qc-btn qc-btn-secondary qc-focus-ring"
+                data-testid="confirm-key-btn"
+                onclick={() => {
+                  keyConfirmed = true;
+                }}
+              >
+                Confirm answer key to enable suspect-key check
+              </button>
+            </div>
+          {/if}
+          <div class="qc-key-strip">
+            {#each parsed.questionLabels as qLabel, qIdx (qIdx)}
+              <div class="qc-key-cell">
+                <label for={`key-sel-${qIdx}`} class="qc-key-cell-label" title={qLabel}>
+                  Q{qIdx + 1}
+                </label>
+                <select
+                  id={`key-sel-${qIdx}`}
+                  class={Object.prototype.hasOwnProperty.call(keyOverrides, qIdx)
+                    ? 'qc-key-select qc-key-select-edited qc-focus-ring'
+                    : 'qc-key-select qc-focus-ring'}
+                  value={effectiveKey[qIdx]}
+                  onchange={(e) =>
+                    setQuestionKey(qIdx, Number((e.currentTarget as HTMLSelectElement).value))}
+                >
+                  {#each parsed.optionLabels[qIdx] ?? [] as optLabel, optIdx (optIdx)}
+                    <option value={optIdx}>{optLabel}</option>
+                  {/each}
+                </select>
+              </div>
+            {/each}
+          </div>
+        </div>
+      {/if}
     </div>
 
     <div class="qc-col">
@@ -443,7 +614,16 @@
       </div>
 
       {#if sampleSizeGuidance}
-        <p class="qc-hint" data-testid="sample-size-guidance">{sampleSizeGuidance}</p>
+        <p class="qc-hint" data-testid="sample-size-guidance">
+          {sampleSizeGuidance}{' '}
+          <a
+            href="https://github.com/spaghettigus/assessment-evals#three-ways-to-check-an-answer-key"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            False-alarm rates by class size →
+          </a>
+        </p>
       {/if}
 
       {#if sortedItems.length === 0}
@@ -460,7 +640,7 @@
             <ItemAutopsyCard
               index={item.index}
               label={item.label}
-              stats={item.stats}
+              stats={suspectCheckActive ? item.stats : { ...item.stats, betterOption: null }}
               optionLabels={parsed.optionLabels[item.index] ?? []}
               markedKey={effectiveKey[item.index] ?? 0}
               originalKey={parsed.key[item.index] ?? 0}

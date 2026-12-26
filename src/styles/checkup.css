@@ -494,6 +494,75 @@
   gap: 0.5rem;
 }
 
+.qc-file-label:focus-within {
+  outline: 2px solid var(--qc-focus-ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--qc-focus-halo);
+}
+
+/* ---- Column Confirmation Chips ---- */
+.qc-col-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.qc-col-toggle {
+  min-block-size: 3rem;
+  min-inline-size: 3rem;
+  padding-block: 0.35rem;
+  padding-inline: 0.65rem;
+  border-radius: var(--qc-radius-interactive);
+  border: 1px solid var(--qc-canvas-7);
+  background-color: var(--qc-canvas-1);
+  color: var(--qc-canvas-10);
+  font-family: var(--qc-font-mono);
+  font-size: var(--qc-fs-xs);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.qc-col-toggle-ignored {
+  background-color: var(--qc-canvas-2);
+  border-style: dashed;
+  color: var(--qc-canvas-7);
+  text-decoration: line-through;
+}
+
+/* ---- LSAT Verification Table ---- */
+.qc-table-wrap {
+  overflow-x: auto;
+  max-inline-size: 100%;
+}
+
+.qc-verify-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-family: var(--qc-font-mono);
+  font-size: var(--qc-fs-xs);
+}
+
+.qc-verify-table th,
+.qc-verify-table td {
+  padding: 0.35rem 0.5rem;
+  border-block-end: 1px solid var(--qc-canvas-4);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.qc-verify-table th:first-child,
+.qc-verify-table td:first-child {
+  text-align: start;
+}
+
+.qc-verify-table th {
+  font-family: var(--qc-font-ui);
+  font-weight: 700;
+  color: var(--qc-canvas-9);
+}
+
 /* ---- Answer Key Editor Strip ---- */
 .qc-key-strip {
   display: flex;
@@ -585,19 +654,19 @@
 
 .qc-axis-text {
   font-family: var(--qc-font-mono);
-  font-size: 11.5px;
+  font-size: 12.5px;
   fill: var(--qc-canvas-8);
 }
 
 .qc-quad-label {
   font-family: var(--qc-font-ui);
-  font-size: 11.5px;
+  font-size: 12px;
   fill: var(--qc-canvas-7);
 }
 
 .qc-leader-line {
-  stroke: var(--qc-canvas-7);
-  stroke-width: 1;
+  stroke: var(--qc-canvas-8);
+  stroke-width: 1.25;
   pointer-events: none;
 }
 
@@ -647,12 +716,12 @@
 
 .qc-pt-label {
   font-family: var(--qc-font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   fill: var(--qc-canvas-10);
   paint-order: stroke;
   stroke: var(--qc-canvas-1);
-  stroke-width: 3px;
+  stroke-width: 3.5px;
   stroke-linejoin: round;
   pointer-events: none;
 }

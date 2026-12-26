@@ -40,6 +40,12 @@ const FLAW_LABEL: Record<Flaw['kind'], string> = {
   template_leak: 'Unfilled placeholder',
 };
 
+const SKIP_REASON_LABEL: Record<string, string> = {
+  key_skipped: 'Skipped — unsupported math',
+  option_skipped: 'Skipped — check option by hand',
+  given_not_in_stem: 'Skipped — claim not in stem',
+};
+
 function mathBadge(verdict: ClaimResult): { cls: string; text: string } {
   if (verdict.status === 'verified') {
     return { cls: 'qc-chip qc-chip-correct', text: 'Math verified' };
@@ -53,7 +59,7 @@ function mathBadge(verdict: ClaimResult): { cls: string; text: string } {
   }
   return {
     cls: 'qc-chip qc-chip-blue',
-    text: `Skipped (${verdict.reason.replace(/_/g, ' ')})`,
+    text: SKIP_REASON_LABEL[verdict.reason] ?? 'Skipped — review by hand',
   };
 }
 
@@ -236,9 +242,9 @@ export default function QuestionReportCard({
               )}
               {mathVerdict?.status === 'skipped' && (
                 <li>
-                  <strong>Math check skipped ({mathVerdict.reason.replace(/_/g, ' ')}):</strong>{' '}
-                  Unreadable or unsupported syntax is left for human review rather than marked
-                  wrong.
+                  <strong>{SKIP_REASON_LABEL[mathVerdict.reason] ?? 'Math check skipped'}:</strong>{' '}
+                  Unsupported syntax (such as square roots, units, or non-numeric choices) is left
+                  for human review rather than marked wrong.
                 </li>
               )}
               {flaws.map((f, idx) => (
@@ -271,7 +277,7 @@ export default function QuestionReportCard({
               </span>
               <button
                 type="button"
-                className="qc-btn qc-btn-canvas qc-focus-ring"
+                className="qc-btn qc-btn-subtle qc-focus-ring"
                 onClick={() => {
                   if (editingClaim) {
                     if (activeClaim && activeClaim.given.trim() === '') {

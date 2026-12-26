@@ -2,65 +2,67 @@
 
 [![ci](https://github.com/spaghettigus/quiz-checkup/actions/workflows/ci.yml/badge.svg)](https://github.com/spaghettigus/quiz-checkup/actions/workflows/ci.yml)
 
-**Live demo:** <https://spaghettigus.github.io/quiz-checkup/>
+**Try it:** <https://spaghettigus.github.io/quiz-checkup/>
 
-A browser-only quiz inspector for teachers. Paste a draft multiple-choice quiz before class to catch wrong math keys,
-fabricated reading quotes, and item-writing cues. After students take the quiz, drop a response CSV from Google Forms,
-Canvas, or Schoology to see which questions separated well, whether an answer key looks wrong, and what happens to
-Cronbach's alpha if you fix a key.
+A browser-only quiz checker for teachers. Before class, paste a draft multiple-choice quiz to catch wrong math keys,
+fabricated reading quotes, and item-writing giveaways. After students take it, drop a response CSV (one column per
+question) to see how each question separated the class, whether an answer key looks wrong, and what happens to
+Cronbach's alpha if you swap a key.
 
-Nothing leaves your browser. There is no server, no login, no database, no analytics, and no model call. Student
-identifier columns (names, emails, IDs, timestamps) are stripped in memory before item analysis runs, and a Playwright
-test asserts zero outbound network requests after initial page load under a strict SHA-256 Content Security Policy.
+**No teacher has used this yet.** Everything runs in your browser with no backend, no account, and no model call.
+Student identifier columns are ignored in memory before analysis runs, and the page ships `connect-src 'none'` in its
+Content Security Policy so the browser itself refuses outbound requests.
 
-It brings the deterministic checks from [assessment-evals](https://github.com/spaghettigus/assessment-evals) into a
-static web app styled with the visual language I built for [RPGLMS](https://rpglms.com), with none of the production
-code or backend infrastructure in it.
+![Demo of Quiz Checkup checking a math quiz and testing a suspect answer key in After Class, moving Cronbach's alpha from 0.74 to 0.88](docs/demo-whatif.gif)
+
+## What I got wrong in the first pass
+
+The math engine is exact, and the first text parser I put in front of it still called right answers wrong. Given
+`If x = 4, what is 2x + 3?`, the detector grabbed `2x + 3`, ignored `If x = 4`, and told the teacher `11` was the wrong
+answer key. On `Evaluate |3 - 8|.`, it ignored the bars and rejected `5`. Worse, **Copy Fix Prompt** would then tell a
+chat model to fix a "verified defect" on a good question.
+
+That broke the one rule that makes a checker usable: skip what you cannot read, and never cry wolf on a good key. I
+changed `detectMathClaim` ([`src/engine/quizParser.ts`](src/engine/quizParser.ts)) to only auto-check stems where the
+whole question is accounted for, and kept those prompts in the test suite so they stay skipped.
 
 Dillon Augustus Simmons, Ed.D. My research is on [ORCID](https://orcid.org/0009-0002-3390-6581).
 
-## Where to Start
+## Part of a set from building [RPGLMS](https://rpglms.com)
 
-1. Open the live tool at <https://spaghettigus.github.io/quiz-checkup/>. The default **Before Class** sample opens with
-   a six-question algebra quiz containing a wrong answer key (`Q2`), a second equivalent option (`7/8` beside `0.875` in
-   `Q1`), three verified items, and a square-root item marked **Skipped** rather than guessed.
-2. Click **Reading Passage + Quiz** to inspect exact vs. typography-folded passage highlights, a fabricated quote caught
-   verbatim, Haladyna item-writing flaws, and whole-quiz longest-answer bias.
-3. Switch to **After Class** to inspect a 30-student Biology export with local PII stripping, click **Test Option C as
-   key** on `Q4` to watch Cronbach's alpha climb from `0.74` to `0.88` live, or click **LSAT-1000 (Rizopoulos, 2006)**
-   to verify the classical test theory engine against published figures.
-4. Read [docs/design.md](docs/design.md) for the Astro Islands boundary, strict CSP setup, pure-CSS design system, and
-   psychometric limits.
+`assessment-evals` holds the specifications, multi-language test vectors, and error-rate studies; this repo puts those
+checks into a browser tool styled with RPGLMS's visual tokens, with none of the production backend or application code.
+`item_analysis` is Python-only in `assessment-evals`; the TypeScript implementation here is new.
 
-## What Each Check Catches — and Where It Stops
+- **quiz-checkup** — try the checks in your browser
+- [assessment-evals](https://github.com/spaghettigus/assessment-evals) — how the checks work, and how often they're wrong
+- [llm-job-runtime](https://github.com/spaghettigus/llm-job-runtime) — running long AI jobs without losing work or money
+- [rpglms-mcp](https://github.com/spaghettigus/rpglms-mcp) — letting AI assistants draft courses, with a validation loop
 
-| Mode         | Check                                          | Catches                                                                                                                                                                                                                                 | Leaves to a person                                                                                                                                               |
-| ------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Before Class | [`mathVerify`](src/engine/mathVerify/index.ts) | Wrong marked key or a second correct option on exact rationals, integers, linear/quadratic equations, and factored/expanded polynomials                                                                                                 | Square roots, units, trig, word problems, and oversized inputs return `skipped` rather than `rejected`                                                           |
-| Before Class | [`grounding`](src/engine/grounding.ts)         | Quoted phrases missing from the source passage; accepts typography differences (curly quotes, em dashes, line breaks) while rejecting a single changed letter                                                                           | Paraphrases and factual claims not written as quotations                                                                                                         |
-| Before Class | [`itemFlaws`](src/engine/itemFlaws.ts)         | Duplicate choices, length cues, catch-all options, unemphasized negative stems, unfilled template placeholders, malformed keys, and whole-quiz longest-answer bias (Haladyna et al., 2002)                                              | Content validity, grade-level appropriateness, and subtle distractors                                                                                            |
-| After Class  | [`itemAnalysis`](src/engine/itemAnalysis.ts)   | Item difficulty (`p`), corrected item-total discrimination (`r`), Cronbach's alpha (Cronbach, 1951), upper/lower option splits, and suspect keys where another option drew more responses and tracked with stronger rest-of-quiz scores | On a hard 10-item quiz with 30 students, a suspect flag cannot reliably distinguish a wrong key from a shared misconception — treat flags as a prompt to re-read |
+## Try the built-in samples
 
-## Architecture at a Glance
+1. **Before Class — AI Algebra Quiz (default):** Six questions with one duplicate correct option (`7/8` beside `0.875`
+   in `Q1`), one wrong key (`Q2`), three verified items, and one square-root item marked **Skipped** instead of guessed.
+2. **Before Class — Reading Passage + Quiz:** Exact vs. typography-folded passage highlights, a fabricated quote caught
+   verbatim, Haladyna item-writing cues, and whole-quiz longest-answer bias.
+3. **After Class — 30-Student Biology CSV:** Ignores `Timestamp`, `Student Name`, and `Email Address` locally, flags
+   `Q4` as a suspect key (`r = -0.70`), and lets you click **Test Option C as key** to watch Cronbach's alpha jump from
+   `0.74` to `0.88` live.
+4. **After Class — LSAT-1000 (Rizopoulos, 2006):** Loads 1,000 response rows and prints published difficulties and
+   uncorrected correlations beside the live computed figures (`α = 0.295`), along with the corrected correlations.
 
-The site is built on **Astro 7** with static output, strict SHA-256 CSP, and zero client JS in the outer shell:
+## What each check catches — and where it stops
 
-- **Astro shell (`src/layouts/`, `src/components/astro/`):** header, sticky 4-color signature band, painted 3D SVG
-  polyhedra (`d4`, `d6`, `d20` projected in `src/geometry/dice.ts`), methodology guide, footer, and tab switcher.
-- **React 19 island (`src/components/react/BeforeClassBench.tsx`, `client:load`):** live draft-quiz parser, inline
-  passage quote highlighter, math-claim inspector, option length bars, and one-click Fix Prompt builder.
-- **Svelte 5 island (`src/components/svelte/AfterClassAutopsy.svelte`, `client:idle`):** local CSV/TSV parser with PII
-  column stripping, custom accessible SVG difficulty-by-discrimination scatter plot with deterministic label collision
-  avoidance, what-if answer-key re-scorer, and live LSAT-1000 verification.
-- **Pure TypeScript engine (`src/engine/`):** zero Node built-ins, including a pure-TypeScript FIPS 180-4 SHA-256 digest
-  so the same engine passes the 202 shared `math_verify` and `grounding` test vectors from `assessment-evals` in the
-  browser.
-- **Pure CSS design tokens (`src/styles/`):** zero Tailwind, zero CSS-in-JS, zero inline `style=""` attributes, self-hosted
-  OFL WOFF2 fonts, and a guardrail script (`scripts/check_css.mjs`) that fails CI on any violation.
+| Mode         | Module                                         | Catches                                                                                                                                                                                                                                                | Leaves to a person                                                                                                                                                                                                                                                                                                                                            |
+| ------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Before Class | [`mathVerify`](src/engine/mathVerify/index.ts) | Wrong key or a second correct option on exact rationals, integers, linear/quadratic equations, and factored or expanded polynomials                                                                                                                    | Equations are checked by substitution rather than solved, so an incomplete root like `x = 4` on `x^2 - 16 = 0` passes unless `x = ±4` is also an option. Radicals, substitution wordings (`If x = 4...`), absolute values, units, and word problems are skipped.                                                                                              |
+| Before Class | [`grounding`](src/engine/grounding.ts)         | Quoted phrases missing from the source passage; tolerates curly quotes, em dashes, and line breaks while rejecting a single changed letter                                                                                                             | Paraphrases and factual claims not written in quotation marks.                                                                                                                                                                                                                                                                                                |
+| Before Class | [`itemFlaws`](src/engine/itemFlaws.ts)         | Duplicate choices, length cues, catch-all options, unemphasized negative stems, unfilled `{{placeholders}}`, malformed keys, and whole-quiz longest-answer bias (Haladyna et al., 2002)                                                                | Content accuracy, grade level, and subtle distractors.                                                                                                                                                                                                                                                                                                        |
+| After Class  | [`itemAnalysis`](src/engine/itemAnalysis.ts)   | Difficulty (`p`), corrected item-total discrimination (`r`), Cronbach's alpha (Cronbach, 1951), row-order-invariant upper/lower option splits, and suspect keys where another option drew more responses and tracked with stronger rest-of-quiz scores | Without a `KEY` row, keys default to the most common answer and suspect-key checks pause until you confirm the key. On a hard 10-item quiz with 30 students, student answers alone cannot separate a wrong key from a shared misconception (see the [false-alarm table](https://github.com/spaghettigus/assessment-evals#three-ways-to-check-an-answer-key)). |
 
-## Run and Verify Locally
+## Run and verify locally
 
-No API key, backend service, or outbound network call is required after installing packages.
+No API key or network service is used after installing packages.
 
 ```sh
 npm install
@@ -68,17 +70,24 @@ npx playwright install chromium
 npm run verify
 ```
 
-With [just](https://github.com/casey/just) installed, `just verify` runs the exact CI pipeline:
+With [just](https://github.com/casey/just) installed, `just verify` runs the same checks as CI:
 
 1. `npm run format:check` — Prettier across TypeScript, Astro, React, Svelte, and CSS.
-2. `npm run check` — `tsc --noEmit` and `astro check`.
-3. `npm run check:css` — verifies zero inline styles, zero Tailwind utilities, and zero off-token hex colors.
-4. `npm run test` — 233 Vitest tests (202 shared `assessment-evals` vectors, pure-TS SHA-256 cross-check against
-   `node:crypto`, Rizopoulos 2006 LSAT-1000 published figures, item-flaw rules, and CSV/parser edge cases).
-5. `npm run break-checks` — plants 8 deliberate faults across the engine and fails if any fault slips past the suite.
-6. `npm run build` — static Astro build with SHA-256 CSP hashes.
-7. `npm run e2e` — Playwright end-to-end checks on desktop (`1280×800`) and mobile (`375×812`) verifying CSP, zero
-   console errors, zero outbound requests after load, zero horizontal overflow, and `≥ 48×48px` touch targets.
+2. `npm run check` — `tsc --noEmit`, `astro check`, and `svelte-check`.
+3. `npm run check:css` — checks for zero inline styles (required by the CSP) and zero off-token hex colors.
+4. `npm run test` — 236 Vitest tests, including **192 shared test vectors** vendored from
+   [`assessment-evals@e760e4f`](https://github.com/spaghettigus/assessment-evals/commit/e760e4fd69c60fb198d0c85756de702e50e78f77)
+   (`146` `math_verify` + `46` `grounding`), Rizopoulos (2006) LSAT-1000 checks, and parser/CSV edge-case tests.
+5. `npm run break-checks` — verifies the unmodified suite passes first, then plants 9 deliberate faults across the
+   engine and fails if any survives.
+6. `npm run build` & `SITE_BASE=/quiz-checkup/ npm run build` — static builds with SHA-256 CSP hashes and `connect-src 'none'`.
+7. `npm run e2e` — Playwright tests on desktop (`1280×800`) and mobile (`375×812`) checking CSP (`connect-src 'none'`
+   actively blocking `fetch`), zero console errors, zero outbound requests after load, zero horizontal overflow, and
+   `≥ 48×48px` hit targets on buttons, tabs, selects, and the file input label.
+
+Architecture tradeoffs, measured page weight (`117.1 KB` gzipped JS across both islands, `5.7 KB` gzipped CSS, `14.7 KB`
+gzipped HTML, plus `521.3 KB` across 10 self-hosted OFL WOFF2 font files), and CSV/CSP details are in
+[docs/design.md](docs/design.md). Font licenses are in [src/assets/fonts/OFL.txt](src/assets/fonts/OFL.txt).
 
 ## References
 

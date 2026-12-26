@@ -102,7 +102,7 @@ export const BEFORE_SAMPLES: readonly BeforeSample[] = [ALGEBRA_SAMPLE, READING_
  * - Q7: hard item with a tempting misconception for weaker students (not a wrong key)
  * - Remaining items: realistic varied difficulty & positive discrimination
  */
-export const CLASS_CSV_SAMPLE = `Timestamp,Student Name,Email Address,Cells,Mitosis,Osmosis,ATP Key,DNA,Enzymes,Meiosis,Diffusion,Photosynthesis,Respiration
+export const CLASS_CSV_SAMPLE = `Timestamp,Student Name,Email Address,Cells,Mitosis,Osmosis,ATP,DNA,Enzymes,Meiosis,Diffusion,Photosynthesis,Respiration
 2026-10-14 09:00,KEY,teacher@example.edu,B,A,D,A,C,B,D,A,C,B
 2026-10-14 09:04,Maya Lin,maya@example.edu,B,A,D,C,C,B,D,A,C,B
 2026-10-14 09:05,Jordan Patel,jordan@example.edu,B,A,D,C,C,B,D,A,C,B
@@ -171,6 +171,15 @@ const LSAT_PATTERNS: readonly (readonly [string, number])[] = [
   ['11110', 28],
   ['11111', 298],
 ];
+
+/** Published LSAT-1000 figures from Rizopoulos (2006, pp. 5-6) for live on-screen comparison. */
+export const LSAT_PUBLISHED = {
+  citation: 'Rizopoulos (2006), pp. 5–6',
+  n: 1000,
+  difficulties: [0.924, 0.709, 0.553, 0.763, 0.87] as readonly number[],
+  uncorrectedR: [0.362, 0.566, 0.618, 0.534, 0.435] as readonly number[],
+  alphaFromTotals: 0.295,
+} as const;
 
 export function buildLsat1000Csv(): string {
   const rows = ['Respondent,LSAT 1,LSAT 2,LSAT 3,LSAT 4,LSAT 5', 'KEY,1,1,1,1,1'];

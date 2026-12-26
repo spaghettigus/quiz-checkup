@@ -11,6 +11,7 @@ import {
   longestAnswerNote,
   mark,
   normalizeMathOperators,
+  optionBreakdown,
   parseClassCsv,
   parseQuizText,
   verify,
@@ -169,6 +170,40 @@ describe('After-Class CSV parser and PII stripping', () => {
     const warnParsed = parseClassCsv(unclosed);
     expect(warnParsed.warnings.some((w) => w.toLowerCase().includes('unclosed'))).toBe(true);
   });
+
+  test('handles Google Forms [Score]/[Feedback], Canvas Student Analysis extras, and broad PII variants', () => {
+    const googleForms = [
+      'Timestamp,Email Address,Score,First and Last Name,Q1: Cell walls,Q1: Cell walls [Score],Q1: Cell walls [Feedback],Q2: ATP,Q2: ATP [Score],Q2: ATP [Feedback]',
+      '2026-10-14,teacher@example.edu,2 / 2,KEY,A,1,,C,1,',
+      '2026-10-14,maya@example.edu,2 / 2,Maya Lin,A,1,,C,1,',
+      '2026-10-14,noah@example.edu,1 / 2,Noah Brooks,B,0,Try again,C,1,',
+    ].join('\n');
+    const gf = parseClassCsv(googleForms);
+    expect(gf.keyDetected).toBe(true);
+    expect(gf.questionLabels).toEqual(['Q1: Cell walls', 'Q2: ATP']);
+    expect(gf.studentCount).toBe(2);
+
+    const canvasExport = [
+      'name,id,sis_id,section,section_id,section_sis_id,submitted,attempt,101: Mitosis,1,102: Osmosis,1,n correct,n incorrect,score',
+      'KEY,0,0,Sec 1,10,S1,2026-10-14,1,A,1,D,1,2,0,2',
+      'Ada Lovelace,1,S101,Sec 1,10,S1,2026-10-14,1,A,1,D,1,2,0,2',
+      'Grace Hopper,2,S102,Sec 1,10,S1,2026-10-14,1,B,0,D,1,1,1,1',
+    ].join('\n');
+    const cv = parseClassCsv(canvasExport);
+    expect(cv.keyDetected).toBe(true);
+    expect(cv.questionLabels).toEqual(['101: Mitosis', '102: Osmosis']);
+    expect(cv.studentCount).toBe(2);
+
+    const nameVariants = [
+      '"Name (First, Last)",Student Name:,Custom Tag,Q1,Q2',
+      'KEY,KEY,meta,A,B',
+      'Ada,Ada,x,A,B',
+      'Ben,Ben,y,C,D',
+    ].join('\n');
+    const nv = parseClassCsv(nameVariants, { ignoredColumns: new Set([2]) });
+    expect(nv.strippedColumns).toEqual(['Name (First, Last)', 'Student Name:', 'Custom Tag']);
+    expect(nv.questionLabels).toEqual(['Q1', 'Q2']);
+  });
 });
 
 describe('Quiz parser, math edge cases, and item-analysis degenerate inputs', () => {
@@ -229,6 +264,47 @@ B) False`;
     });
     expect(verdict).toEqual({ status: 'verified' });
     expect(qs[1]!.mathClaim).toBeNull();
+  });
+
+  test('skips conditional, function-notation, absolute-value, and word-problem stems instead of falsely rejecting valid keys', () => {
+    const tricky = `1. If x = 4, what is 2x + 3?
+A) 11 *
+B) 9
+
+2. If f(x) = x^2 + 1, what is f(3)?
+A) 10 *
+B) 7
+
+3. Evaluate |3 - 8|.
+A) 5 *
+B) -5
+
+4. A train travels 2x + 5 miles in 3 hours. Find 2x + 5.
+A) 11 *
+B) 9
+
+5. Evaluate f(x + 1).
+A) 10 *
+B) 5`;
+    const qs = parseQuizText(tricky);
+    expect(qs).toHaveLength(5);
+    for (const q of qs) {
+      expect(q.mathClaim).toBeNull();
+    }
+  });
+
+  test('optionBreakdown upper/lower split is invariant to student row order', () => {
+    const answers = [
+      [0, 0, 0],
+      [0, 1, 0],
+      [1, 0, 1],
+      [1, 1, 0],
+      [2, 1, 1],
+      [2, 1, 1],
+    ];
+    const reversed = [...answers].reverse();
+    const key = [0, 0, 0];
+    expect(optionBreakdown(answers, key, 0, 3)).toEqual(optionBreakdown(reversed, key, 0, 3));
   });
 
   test('guards intermediate polynomial power growth, clean fixPrompt, and degenerate itemAnalysis', () => {

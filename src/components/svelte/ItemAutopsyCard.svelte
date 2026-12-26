@@ -76,6 +76,17 @@
   });
 
   const maxHalfCount = $derived(Math.max(1, Math.ceil(studentCount / 2)));
+
+  const optionRows = $derived(
+    splits.map((sp) => ({
+      sp,
+      optLabel: optionLabels[sp.option] ?? String(sp.option),
+      isKey: sp.option === markedKey,
+      isBetter: sp.option === stats.betterOption,
+      topPct: Math.round((sp.topHalf / maxHalfCount) * 100),
+      botPct: Math.round((sp.bottomHalf / maxHalfCount) * 100),
+    })),
+  );
 </script>
 
 <article class={cardClass} data-testid={`autopsy-card-${index}`}>
@@ -162,35 +173,30 @@
       {/if}
 
       <ul class="qc-option-list">
-        {#each splits as sp (sp.option)}
-          {@const optLabel = optionLabels[sp.option] ?? String(sp.option)}
-          {@const isKey = sp.option === markedKey}
-          {@const isBetter = sp.option === stats.betterOption}
-          {@const topPct = Math.round((sp.topHalf / maxHalfCount) * 100)}
-          {@const botPct = Math.round((sp.bottomHalf / maxHalfCount) * 100)}
+        {#each optionRows as row (row.sp.option)}
           <li
-            class={isBetter
+            class={row.isBetter
               ? 'qc-option-row qc-option-row-suspect'
-              : isKey
+              : row.isKey
                 ? 'qc-option-row qc-option-row-key'
                 : 'qc-option-row'}
           >
             <div class="qc-option-top">
               <span class="qc-option-text">
-                <strong class="qc-mono">{optLabel}</strong>
-                {#if isKey}
+                <strong class="qc-mono">{row.optLabel}</strong>
+                {#if row.isKey}
                   <span class="qc-chip qc-chip-correct">Key</span>
                 {/if}
-                {#if isBetter}
+                {#if row.isBetter}
                   <span class="qc-chip qc-chip-destructive">Suspect key</span>
                 {/if}
               </span>
               <span class="qc-option-meta">
-                <span class="qc-nowrap">{sp.total} picked</span> ·
-                <span class="qc-nowrap">Top {sp.topHalf} / Bot {sp.bottomHalf}</span
-                >{#if sp.correlation !== null}
+                <span class="qc-nowrap">{row.sp.total} picked</span> ·
+                <span class="qc-nowrap">Top {row.sp.topHalf} / Bot {row.sp.bottomHalf}</span
+                >{#if row.sp.correlation !== null}
                   {' · '}<span class="qc-nowrap"
-                    >r {sp.correlation >= 0 ? '+' : ''}{sp.correlation.toFixed(2)}</span
+                    >r {row.sp.correlation >= 0 ? '+' : ''}{row.sp.correlation.toFixed(2)}</span
                   >
                 {/if}
               </span>
@@ -205,16 +211,16 @@
               <rect
                 x="0"
                 y="0"
-                width={topPct}
+                width={row.topPct}
                 height="3.5"
-                class={isBetter
+                class={row.isBetter
                   ? 'qc-bar-fill-danger'
-                  : isKey
+                  : row.isKey
                     ? 'qc-bar-fill-key'
                     : 'qc-bar-fill-other'}
               />
               <rect x="0" y="4.5" width="100" height="3.5" class="qc-bar-track" />
-              <rect x="0" y="4.5" width={botPct} height="3.5" class="qc-bar-fill-warn" />
+              <rect x="0" y="4.5" width={row.botPct} height="3.5" class="qc-bar-fill-warn" />
             </svg>
           </li>
         {/each}

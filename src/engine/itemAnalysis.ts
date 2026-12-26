@@ -168,7 +168,12 @@ export function optionBreakdown(
   questionIndex: number,
   optionCount?: number,
 ): OptionSplit[] {
-  if (!isTable(answers) || (answers[0] as readonly (number | null)[]).length !== key.length) {
+  if (
+    !isTable(answers) ||
+    (answers[0] as readonly (number | null)[]).length !== key.length ||
+    questionIndex < 0 ||
+    questionIndex >= key.length
+  ) {
     return [];
   }
   const scores = mark(answers, key);
@@ -176,13 +181,27 @@ export function optionBreakdown(
   const chosen = answers.map((row) => row[questionIndex] ?? null);
   const rest = totals.map((total, idx) => total - (scores[idx]?.[questionIndex] ?? 0));
 
-  const rankedIndices = rest
-    .map((score, idx) => ({ score, idx }))
-    .sort((a, b) => b.score - a.score || a.idx - b.idx)
-    .map((entry) => entry.idx);
-
-  const half = Math.ceil(rankedIndices.length / 2);
-  const topSet = new Set(rankedIndices.slice(0, half));
+  // Choose a score cutoff between distinct rest-of-quiz totals closest to n/2 without
+  // splitting tied students across halves, so results never depend on CSV row order.
+  const distinctDesc = [...new Set(rest)].sort((a, b) => b - a);
+  let cutoff = distinctDesc[0] ?? 0;
+  if (distinctDesc.length > 1) {
+    const target = rest.length / 2;
+    let bestDiff = Infinity;
+    let running = 0;
+    for (let i = 0; i < distinctDesc.length - 1; i++) {
+      const scoreVal = distinctDesc[i] as number;
+      running += rest.filter((r) => r === scoreVal).length;
+      const diff = Math.abs(running - target);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        cutoff = scoreVal;
+      }
+    }
+  }
+  const topSet = new Set(
+    rest.map((score, idx) => (score >= cutoff ? idx : -1)).filter((idx) => idx >= 0),
+  );
 
   let maxOpt = Math.max(key[questionIndex] ?? 0, (optionCount ?? 0) - 1);
   for (const c of chosen) {

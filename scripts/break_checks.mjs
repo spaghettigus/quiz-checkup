@@ -1,7 +1,8 @@
 /**
- * "Break it on purpose" mutation check:
- * Plants one fault at a time across every verification module and confirms Vitest fails on each.
- * Every modified file is verified by SHA-256 checksum on restore.
+ * Mutation check ("break it on purpose"):
+ * 1. Verifies the unmodified Vitest suite passes first (baseline).
+ * 2. Plants one deliberate fault at a time across every engine module and confirms Vitest fails.
+ * 3. Restores every modified file with SHA-256 verification, including on SIGINT/SIGTERM.
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -58,12 +59,48 @@ const MUTANTS = [
   {
     name: 'csvParser: fail to strip student PII columns',
     file: 'src/engine/csvParser.ts',
-    find: 'if (isPiiOrMetaHeader(title)) {',
-    replace: 'if (false && isPiiOrMetaHeader(title)) {',
+    find: 'const autoIgnored = isPiiOrMetaHeader(title) || autoBlank;',
+    replace: 'const autoIgnored = autoBlank; // MUTANT: keep PII columns',
+  },
+  {
+    name: 'quizParser: drop unsupported-stem guard on conditional/abs stems',
+    file: 'src/engine/quizParser.ts',
+    find: 'if (UNSUPPORTED_STEM_SIGNAL.test(cleaned) || FUNCTION_CALL_NOTATION.test(cleaned)) {',
+    replace: 'if (false && UNSUPPORTED_STEM_SIGNAL.test(cleaned)) {',
   },
 ];
 
 const hash = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
+
+let activeBackup = null;
+function restoreActive() {
+  if (!activeBackup) return;
+  const { fullPath, original, originalHash } = activeBackup;
+  activeBackup = null;
+  writeFileSync(fullPath, original, 'utf8');
+  if (hash(readFileSync(fullPath, 'utf8')) !== originalHash) {
+    console.error(`FATAL: failed to restore ${fullPath}`);
+    process.exit(2);
+  }
+}
+
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => {
+    restoreActive();
+    process.exit(130);
+  });
+}
+
+// 1. Baseline check: unmodified suite MUST pass before mutating anything.
+try {
+  execFileSync('npx', ['vitest', 'run'], { cwd: ROOT, stdio: 'pipe' });
+} catch (err) {
+  console.error('BASELINE FAILED: unmodified test suite must pass before planting faults.');
+  if (err && typeof err === 'object' && 'stdout' in err) {
+    process.stderr.write(String(err.stdout));
+  }
+  process.exit(2);
+}
 
 const escaped = [];
 
@@ -85,6 +122,7 @@ for (const mutant of MUTANTS) {
 
   let caught = false;
   try {
+    activeBackup = { fullPath, original, originalHash };
     writeFileSync(fullPath, mutated, 'utf8');
     execFileSync('npx', ['vitest', 'run', '--bail', '1'], {
       cwd: ROOT,
@@ -94,12 +132,7 @@ for (const mutant of MUTANTS) {
   } catch {
     caught = true;
   } finally {
-    writeFileSync(fullPath, original, 'utf8');
-    const restoredHash = hash(readFileSync(fullPath, 'utf8'));
-    if (restoredHash !== originalHash) {
-      console.error(`FATAL: failed to restore ${mutant.file}`);
-      process.exit(2);
-    }
+    restoreActive();
   }
 
   if (caught) {
@@ -115,4 +148,6 @@ if (escaped.length > 0) {
   process.exit(1);
 }
 
-console.log(`\nAll ${MUTANTS.length}/${MUTANTS.length} planted faults were caught.`);
+console.log(
+  `\nBaseline passed. All ${MUTANTS.length}/${MUTANTS.length} planted faults were caught.`,
+);

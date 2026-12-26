@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Browser-only pre-flight and post-flight checkup for multiple-choice quizzes.",
+  "description": "Browser-only quiz checker for teachers: exact math keys, passage quotes, item-writing cues, and classical item analysis.",
   "license": "MIT",
   "engines": {
     "node": ">=22.12.0"
@@ -12,7 +12,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview --host 127.0.0.1 --port 4321",
-    "check": "tsc --noEmit && astro check",
+    "check": "tsc --noEmit && astro check && svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "break-checks": "node scripts/break_checks.mjs",
@@ -39,6 +39,7 @@
     "prettier": "^3.5.3",
     "prettier-plugin-astro": "^0.14.1",
     "prettier-plugin-svelte": "^3.4.0",
+    "svelte-check": "^4.8.2",
     "typescript": "^5.9.3",
     "vitest": "^3.2.0"
   }

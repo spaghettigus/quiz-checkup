@@ -15,9 +15,9 @@
 
   let { points, selectedIndex, onSelect }: Props = $props();
 
-  const W = 480;
-  const H = 290;
-  const PAD = { left: 50, right: 18, top: 20, bottom: 44 };
+  const W = 440;
+  const H = 275;
+  const PAD = { left: 48, right: 16, top: 20, bottom: 42 };
   const PW = W - PAD.left - PAD.right;
   const PH = H - PAD.top - PAD.bottom;
 
@@ -45,50 +45,59 @@
   }
 
   /**
-   * Deterministic label collision-avoidance solver so dense clusters (e.g.,
-   * multiple items near p=50%, r=0.60) remain legible without moving the true
-   * dot coordinates.
+   * Deterministic label collision-avoidance solver so dense clusters remain legible
+   * without moving true dot coordinates or letting neighbor labels crowd a selected dot.
    */
   const placedPoints = $derived.by((): PlacedPoint[] => {
     const raw = points.map((pt) => {
       const cx = xOf(pt.stats.difficulty);
       const cy = yOf(pt.stats.discrimination ?? 0);
-      return { pt, cx, cy, lx: cx, ly: cy < PAD.top + 38 ? cy + 18 : cy - 13 };
+      return { pt, cx, cy, lx: cx, ly: cy < PAD.top + 38 ? cy + 19 : cy - 14 };
     });
 
-    // Fan out labels that start nearly on top of each other around a ring.
+    // Fan dense clusters outward radially from their own dot away from the local centroid
+    // so leader lines radiate cleanly instead of crossing over neighboring dots.
     for (let i = 0; i < raw.length; i++) {
       const a = raw[i]!;
-      const neighbors: number[] = [];
+      const neighbors: typeof raw = [];
       for (let j = 0; j < raw.length; j++) {
         const b = raw[j]!;
-        if (Math.hypot(a.cx - b.cx, a.cy - b.cy) < 28) neighbors.push(j);
+        if (Math.hypot(a.cx - b.cx, a.cy - b.cy) < 34) neighbors.push(b);
       }
       if (neighbors.length > 1) {
-        const rank = neighbors.indexOf(i);
-        const angle = (rank / neighbors.length) * Math.PI * 2 - Math.PI / 2;
-        const radius = 24 + neighbors.length * 3.5;
-        a.lx = a.cx + Math.cos(angle) * radius * 1.45;
+        const mx = neighbors.reduce((s, n) => s + n.cx, 0) / neighbors.length;
+        const my = neighbors.reduce((s, n) => s + n.cy, 0) / neighbors.length;
+        const dx = a.cx - mx;
+        const dy = a.cy - my;
+        const rank = neighbors.indexOf(a);
+        const angle =
+          Math.hypot(dx, dy) > 2
+            ? Math.atan2(dy, dx)
+            : (rank / neighbors.length) * Math.PI * 2 - Math.PI / 2;
+        const radius = 24 + Math.min(neighbors.length, 8) * 2.5;
+        a.lx = a.cx + Math.cos(angle) * radius * 1.35;
         a.ly = a.cy + Math.sin(angle) * radius;
       }
     }
 
-    const minDx = 33;
-    const minDy = 17;
+    const minDx = 34;
+    const minDy = 18;
     const minX = PAD.left + 18;
     const maxX = PAD.left + PW - 18;
     const minY = PAD.top + 30;
     const maxY = PAD.top + PH - 20;
 
-    for (let iter = 0; iter < 65; iter++) {
-      // Push labels off every plotted dot first.
+    for (let iter = 0; iter < 70; iter++) {
+      // Keep every label clear of every plotted dot (extra clearance around selected dot).
       for (const item of raw) {
         for (const other of raw) {
+          const isOtherSelected = selectedIndex === other.pt.index;
+          const minDotDist = isOtherSelected && other !== item ? 24 : 19;
           const dx = item.lx - other.cx;
           const dy = item.ly - 4 - other.cy;
           const dist = Math.hypot(dx, dy);
-          if (dist < 18) {
-            const push = (18 - dist) * 0.65;
+          if (dist < minDotDist) {
+            const push = (minDotDist - dist) * 0.65;
             const nx = dist < 0.01 ? 0 : dx / dist;
             const ny = dist < 0.01 ? -1 : dy / dist;
             item.lx += nx * push;
@@ -134,7 +143,7 @@
       cy: item.cy,
       lx: item.lx,
       ly: item.ly,
-      needsLeader: Math.hypot(item.lx - item.cx, item.ly - 3 - item.cy) > 16,
+      needsLeader: Math.hypot(item.lx - item.cx, item.ly - 4 - item.cy) > 17,
     }));
   });
 
@@ -166,9 +175,15 @@
   <svg
     class="qc-scatter-svg"
     viewBox={`0 0 ${W} ${H}`}
-    role="img"
-    aria-label="Scatter plot of question difficulty on the horizontal axis versus corrected item-total discrimination on the vertical axis"
+    role="group"
+    aria-labelledby="qc-scatter-title qc-scatter-desc"
   >
+    <title id="qc-scatter-title">Difficulty versus corrected discrimination scatter plot</title>
+    <desc id="qc-scatter-desc">
+      Interactive scatter plot of each quiz question. Select any point to open its item autopsy card
+      beside the chart.
+    </desc>
+
     <!-- Subtle quadrant regions -->
     <rect
       x={PAD.left}
@@ -195,9 +210,9 @@
     <rect x={PAD.left} y={yZero} width={PW} height={PAD.top + PH - yZero} class="qc-quad-danger" />
 
     <!-- Quadrant labels -->
-    <text x={xHard + 8} y={PAD.top + 16} class="qc-quad-label">Good separators (r ≥ 0.20)</text>
-    <text x={xEasy + 6} y={PAD.top + 16} class="qc-quad-label">Easy</text>
-    <text x={PAD.left + 8} y={PAD.top + PH - 8} class="qc-quad-label">
+    <text x={xHard + 6} y={PAD.top + 16} class="qc-quad-label">Good separators (r ≥ 0.20)</text>
+    <text x={xEasy + 5} y={PAD.top + 16} class="qc-quad-label">Easy</text>
+    <text x={PAD.left + 6} y={PAD.top + PH - 7} class="qc-quad-label">
       Inverted (r &lt; 0 — check key or misconception)
     </text>
 
@@ -219,17 +234,17 @@
 
     <!-- X ticks -->
     {#each [0, 0.25, 0.5, 0.75, 1.0] as tick (tick)}
-      <text x={xOf(tick)} y={PAD.top + PH + 16} text-anchor="middle" class="qc-axis-text">
+      <text x={xOf(tick)} y={PAD.top + PH + 17} text-anchor="middle" class="qc-axis-text">
         {Math.round(tick * 100)}%
       </text>
     {/each}
-    <text x={PAD.left + PW / 2} y={H - 8} text-anchor="middle" class="qc-axis-text">
+    <text x={PAD.left + PW / 2} y={H - 6} text-anchor="middle" class="qc-axis-text">
       Difficulty (share correct)
     </text>
 
     <!-- Y ticks -->
     {#each yMin === -1.0 ? [-1.0, -0.5, 0, 0.2, 0.5, 1.0] : [-0.5, 0, 0.2, 0.5, 1.0] as tick (tick)}
-      <text x={PAD.left - 8} y={yOf(tick) + 4} text-anchor="end" class="qc-axis-text">
+      <text x={PAD.left - 7} y={yOf(tick) + 4} text-anchor="end" class="qc-axis-text">
         {tick.toFixed(1)}
       </text>
     {/each}
@@ -237,31 +252,30 @@
     <!-- Leader lines drawn behind points -->
     {#each placedPoints as item (`leader-${item.pt.index}`)}
       {#if item.needsLeader}
-        <line x1={item.cx} y1={item.cy} x2={item.lx} y2={item.ly - 3} class="qc-leader-line" />
+        <line x1={item.cx} y1={item.cy} x2={item.lx} y2={item.ly - 4} class="qc-leader-line" />
       {/if}
     {/each}
 
     <!-- Plotted items -->
     {#each placedPoints as item (item.pt.index)}
-      {@const isSelected = selectedIndex === item.pt.index}
       <g
         class="qc-pt-group"
         role="button"
         tabindex="0"
-        aria-pressed={isSelected}
+        aria-pressed={selectedIndex === item.pt.index}
         aria-label={`${item.pt.label}: difficulty ${Math.round(item.pt.stats.difficulty * 100)} percent, discrimination ${item.pt.stats.discrimination === null ? 'undefined' : item.pt.stats.discrimination.toFixed(2)}`}
         data-testid={`scatter-pt-${item.pt.index}`}
         onclick={() => onSelect(item.pt.index)}
         onkeydown={(e) => handleKeyDown(e, item.pt.index)}
       >
         <circle cx={item.cx} cy={item.cy} r={16} class="qc-pt-hit" />
-        {#if isSelected}
+        {#if selectedIndex === item.pt.index}
           <circle cx={item.cx} cy={item.cy} r={12.5} class="qc-pt-ring" />
         {/if}
         <circle
           cx={item.cx}
           cy={item.cy}
-          r={isSelected ? 8.5 : 7}
+          r={selectedIndex === item.pt.index ? 8.5 : 7}
           class={pointClass(item.pt.stats)}
         />
       </g>

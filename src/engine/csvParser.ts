@@ -1,8 +1,21 @@
 /**
  * Browser-local RFC 4180 CSV / TSV parser for class quiz responses.
- * Automatically identifies and strips student identifier columns (Name, Email, Timestamp, ID)
- * in memory so student PII never enters analysis state.
+ * Identifies and strips student identifier and LMS metadata columns in memory,
+ * and exposes column metadata so the teacher can confirm or toggle any column.
  */
+
+export type CsvColumnInfo = {
+  readonly index: number;
+  readonly title: string;
+  readonly autoIgnored: boolean;
+  readonly ignored: boolean;
+  readonly reason: 'pii' | 'lms_meta' | 'blank_label' | 'user' | null;
+};
+
+export type CsvParseOptions = {
+  readonly ignoredColumns?: ReadonlySet<number>;
+  readonly includedColumns?: ReadonlySet<number>;
+};
 
 export type ParsedCsvQuiz = {
   readonly questionLabels: readonly string[];
@@ -13,24 +26,71 @@ export type ParsedCsvQuiz = {
   /** Answer key indices (from detected KEY row, or modal fallback if none was present). */
   readonly key: readonly number[];
   readonly keyDetected: boolean;
-  /** Header names ignored locally to keep student identifiers out of analysis. */
+  /** Header names ignored locally to keep student identifiers and LMS metadata out of analysis. */
   readonly strippedColumns: readonly string[];
+  /** All header columns with auto-ignore and active status for user confirmation. */
+  readonly allColumns: readonly CsvColumnInfo[];
   readonly studentCount: number;
   readonly warnings: readonly string[];
 };
 
 export const MAX_CSV_CHARS = 5 * 1024 * 1024;
 
-const PII_OR_META_HEADER =
-  /^(?:timestamp|submitted(?:\s+at)?|date|time|name|your\s+name|student(?:\s+name|\s+id|\s+email)?|respondent(?:\s+id)?|first\s*name|last\s*name|full\s*name|email(?:\s+address)?|e\s*mail|user\s*name|user\s*id|login\s*id|id|sis\s*(?:login|user)?\s*id|section(?:\s*(?:sis\s*)?id)?|period|class|score|total(?:\s+score)?|grade|points?|percentage|percent|status|attempt)$/i;
+const PII_EXACT_HEADER =
+  /^(?:timestamp|submitted(?:\s+at)?|date|time|name|your\s+name|student(?:\s+name|\s+id|\s+email)?|learner(?:\s+name|\s+id)?|participant(?:\s+name|\s+id)?|respondent(?:\s+id)?|first(?:\s+and\s+last)?\s*name|last(?:\s+and\s+first)?\s*name|full\s*name|surname|given\s*name|email(?:\s+address)?|your\s+email|e\s*mail|user\s*name|user\s*id|login\s*id|net\s*id|canvas\s*id|id|sis\s*(?:login|user)?\s*id)$/i;
+
+const PII_BROAD_HEADER =
+  /\b(?:student\s+name|first\s+name|last\s+name|full\s+name|first\s+and\s+last|last\s+and\s+first|email|e\s*mail|student\s+id|sis\s*(?:user|login)?\s*id|user\s*name|login\s*id|net\s*id)\b/i;
+
+const LMS_META_HEADER =
+  /^(?:section(?:\s*(?:sis\s*)?id)?|period|class|score|total(?:\s+score)?|grade|points?|percentage|percent|status|attempt|n\s+correct|n\s+incorrect|correct\s+count|incorrect\s+count|\d+(?:\.\d+)?)$/i;
+
+const GOOGLE_FORMS_EXTRA = /\[(?:score|feedback)\]\s*$/i;
+const POINTS_SUFFIX = /\((?:pts?|points?)\)\s*$|\[(?:pts?|points?)\]\s*$/i;
 
 const KEY_ROW_MARKER = /^(?:key|answer\s*key|correct(?:\s*answers?)?|master\s*key)$/i;
 
 const SKIP_TOKENS = new Set(['', '-', '—', 'n/a', 'na', 'null', 'none', 'skip', 'skipped']);
 
+function normalizeHeaderText(title: string): string {
+  return title
+    .trim()
+    .replace(/[:?.!*]+$/, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function classifyHeader(title: string): 'pii' | 'lms_meta' | null {
+  const raw = title.trim();
+  if (!raw) return null;
+
+  // Google Forms quiz export adds per-question `[Score]` and `[Feedback]` columns
+  if (GOOGLE_FORMS_EXTRA.test(raw) || POINTS_SUFFIX.test(raw)) return 'lms_meta';
+
+  const normalized = normalizeHeaderText(raw);
+  const withoutParens = normalizeHeaderText(raw.replace(/\([^)]*\)/g, ' '));
+
+  if (PII_EXACT_HEADER.test(normalized) || PII_EXACT_HEADER.test(withoutParens)) {
+    return 'pii';
+  }
+  if (LMS_META_HEADER.test(normalized) || LMS_META_HEADER.test(withoutParens)) {
+    return 'lms_meta';
+  }
+
+  // Catch phrasing variants like "First and Last Name", "Student Name (Required)", "Your Email Address"
+  // while avoiding false positives on long question stems that happen to mention a word like "name".
+  if (raw.length <= 48 && !raw.includes('?')) {
+    if (PII_BROAD_HEADER.test(normalized) || /^name\b|\bname$/i.test(withoutParens)) {
+      return 'pii';
+    }
+  }
+
+  return null;
+}
+
 function isPiiOrMetaHeader(title: string): boolean {
-  const normalized = title.trim().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
-  return normalized.length > 0 && PII_OR_META_HEADER.test(normalized);
+  return classifyHeader(title) !== null;
 }
 
 function detectDelimiter(text: string): ',' | '\t' {
@@ -139,7 +199,7 @@ function sortOptionLabels(labels: Iterable<string>): string[] {
 /**
  * Parses a class response CSV/TSV into numeric option matrices ready for `itemAnalysis`.
  */
-export function parseClassCsv(raw: string): ParsedCsvQuiz {
+export function parseClassCsv(raw: string, options: CsvParseOptions = {}): ParsedCsvQuiz {
   if (raw.length > MAX_CSV_CHARS) {
     return {
       questionLabels: [],
@@ -148,6 +208,7 @@ export function parseClassCsv(raw: string): ParsedCsvQuiz {
       key: [],
       keyDetected: false,
       strippedColumns: [],
+      allColumns: [],
       studentCount: 0,
       warnings: ['CSV input exceeds the 5 MB browser safety limit.'],
     };
@@ -162,6 +223,7 @@ export function parseClassCsv(raw: string): ParsedCsvQuiz {
       key: [],
       keyDetected: false,
       strippedColumns: [],
+      allColumns: [],
       studentCount: 0,
       warnings: [
         ...(hasUnclosedQuote ? ['Unclosed quotation mark detected in CSV input.'] : []),
@@ -174,14 +236,34 @@ export function parseClassCsv(raw: string): ParsedCsvQuiz {
   const strippedColumns: string[] = [];
   const strippedIndices: number[] = [];
   const keptIndices: number[] = [];
+  const allColumns: CsvColumnInfo[] = [];
 
   for (let col = 0; col < header.length; col++) {
     const title = (header[col] ?? '').trim();
-    if (isPiiOrMetaHeader(title)) {
-      strippedColumns.push(title);
-      strippedIndices.push(col);
-    } else if (title === '' && col === 0) {
-      // Blank leading column (e.g. TSV spreadsheet index or label column)
+    const autoClass = classifyHeader(title);
+    const autoBlank = title === '' && col === 0;
+    const autoIgnored = isPiiOrMetaHeader(title) || autoBlank;
+
+    let ignored = autoIgnored;
+    let reason: CsvColumnInfo['reason'] = autoClass ?? (autoBlank ? 'blank_label' : null);
+    if (options.ignoredColumns?.has(col)) {
+      ignored = true;
+      reason = autoIgnored ? reason : 'user';
+    } else if (options.includedColumns?.has(col)) {
+      ignored = false;
+      reason = null;
+    }
+
+    allColumns.push({
+      index: col,
+      title: title || `Col ${col + 1}`,
+      autoIgnored,
+      ignored,
+      reason,
+    });
+
+    if (ignored) {
+      if (title) strippedColumns.push(title);
       strippedIndices.push(col);
     } else {
       keptIndices.push(col);
@@ -196,6 +278,7 @@ export function parseClassCsv(raw: string): ParsedCsvQuiz {
       key: [],
       keyDetected: false,
       strippedColumns,
+      allColumns,
       studentCount: 0,
       warnings: ['Found fewer than two question columns after removing identifier columns.'],
     };
@@ -267,7 +350,7 @@ export function parseClassCsv(raw: string): ParsedCsvQuiz {
     });
   } else {
     warnings.push(
-      'No KEY row found — defaulted each item key to the most common answer. Confirm the answer key below.',
+      'No KEY row found — keys defaulted to each item’s most common answer, so suspect-key detection is paused until you confirm or edit the answer key below.',
     );
     key = keptIndices.map((_, qIdx) => {
       const counts = new Map<number, number>();
@@ -300,6 +383,7 @@ export function parseClassCsv(raw: string): ParsedCsvQuiz {
     key,
     keyDetected,
     strippedColumns,
+    allColumns,
     studentCount: answers.length,
     warnings,
   };

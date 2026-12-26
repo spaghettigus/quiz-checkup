@@ -125,7 +125,10 @@ export function extractQuotes(stem: string, options: readonly string[]): Extract
   return results;
 }
 
-const MATH_EXPR_CORE = /[0-9a-zA-Z()^*/+\-. ]+/g;
+const PURE_EXPR = /^[0-9a-z()^*/+\-. ]+$/;
+const UNSUPPORTED_STEM_SIGNAL =
+  /[|<>≤≥≠%]|\b(?:if|when|given|where|suppose|let|abs|sin|cos|tan|log|ln|mod|percent|probability|mean|median|mode|slope|area|perimeter|volume|radius|diameter|circumference|degrees?|radians?|cm|mm|km|kg|mg|lbs?|ft|mph|meters?|feet|inches|seconds?|minutes?|hours?|dollars?)\b/i;
+const FUNCTION_CALL_NOTATION = /\b[fghp]\s*\([^)]+\)/i;
 
 function normalizeMathSnippet(raw: string): string {
   return normalizeMathOperators(raw)
@@ -135,96 +138,132 @@ function normalizeMathSnippet(raw: string): string {
     .trim();
 }
 
-function extractMathFragment(stem: string, wantEquation: boolean): string | null {
-  const cleaned = normalizeMathOperators(stem);
+function isPureMathExpression(text: string): boolean {
+  const s = normalizeMathSnippet(text);
+  if (!s || !PURE_EXPR.test(s)) return false;
+  if (/[A-Z]/.test(s)) return false;
+  if (/\b[a-z]{2,}\b/.test(s)) return false;
+  if (!/[0-9]/.test(s) && !/[+\-*/^]/.test(s)) return false;
+  return /[+\-*/^]/.test(s);
+}
 
-  if (wantEquation) {
-    const eq = /([0-9a-z()^*/+\-. ]+\s*=\s*[0-9a-z()^*/+\-. ]+)/i.exec(cleaned);
-    if (!eq?.[1]) return null;
-    const candidate = normalizeMathSnippet(eq[1]);
-    const trimmedLhs = candidate.replace(/^(?:[a-z]{2,}\s+)+/i, '').trim();
-    const parts = trimmedLhs.split('=').map((p) => p.trim());
-    if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
-    const rhs = parts[1].replace(/\s+[a-z]{2,}.*$/i, '').trim();
-    if (!rhs) return null;
-    const eqCandidate = `${parts[0]} = ${rhs}`;
-    if (!/[0-9a-z]/i.test(parts[0]) || !/[0-9a-z]/i.test(rhs)) return null;
-    if (/[A-Z]/.test(eqCandidate)) return null;
-    return eqCandidate;
-  }
-
-  const afterColon = /:\s*([^\n?]+)$/.exec(cleaned);
-  if (afterColon?.[1]) {
-    const direct = normalizeMathSnippet(afterColon[1]);
-    if (/^[0-9a-z()^*/+\-. ]+$/.test(direct) && /[0-9+\-*/^]/.test(direct)) {
-      return direct;
-    }
-  }
-
-  let best: string | null = null;
-  MATH_EXPR_CORE.lastIndex = 0;
-  for (const match of cleaned.matchAll(MATH_EXPR_CORE)) {
-    let candidate = normalizeMathSnippet(match[0]);
-    candidate = candidate
-      .replace(/^(?:[a-z]{2,}\s+)+/i, '')
-      .replace(/(?:\s+[a-z]{2,})+$/i, '')
-      .trim();
-    if (!candidate) continue;
-    if (!/[+\-*/^]/.test(candidate)) continue;
-    if (/[A-Z]/.test(candidate)) continue;
-    if (/\b[a-z]{2,}\b/.test(candidate)) continue;
-    if (best === null || candidate.length > best.length) best = candidate;
-  }
-  return best;
+function isPureEquation(text: string): string | null {
+  const cleaned = normalizeMathSnippet(text);
+  const parts = cleaned.split('=');
+  if (parts.length !== 2) return null;
+  const lhs = normalizeMathSnippet(parts[0] ?? '');
+  const rhs = normalizeMathSnippet(parts[1] ?? '');
+  if (!lhs || !rhs) return null;
+  if (!PURE_EXPR.test(lhs) || !PURE_EXPR.test(rhs)) return null;
+  if (/[A-Z]/.test(lhs) || /[A-Z]/.test(rhs)) return null;
+  if (/\b[a-z]{2,}\b/.test(lhs) || /\b[a-z]{2,}\b/.test(rhs)) return null;
+  if (!/[0-9a-z]/.test(lhs) || !/[0-9a-z]/.test(rhs)) return null;
+  return `${lhs} = ${rhs}`;
 }
 
 /**
- * Conservatively detects a math verification claim from a stem and options.
- * Returns null for non-math or word-problem stems so non-math items stay clean.
+ * Conservatively detects a math verification claim only when the entire stem is accounted for.
+ * Any conditional clause ("If x = 4..."), function notation ("f(3)"), absolute value ("|3 - 8|"),
+ * unit, or word problem returns null so a valid answer key is never falsely marked wrong.
  */
 export function detectMathClaim(
   stem: string,
   options: readonly string[],
 ): DetectedMathClaim | null {
-  const lower = stem.toLowerCase();
+  const trimmed = stem.trim();
+  if (!trimmed) return null;
+  const cleaned = normalizeMathOperators(trimmed);
+  const lower = cleaned.toLowerCase();
 
-  const hasRadical = /\bsqrt\b|√/.test(lower);
-  if (hasRadical) {
-    const rad = /(sqrt\([^)]+\)|√\d+)/i.exec(stem);
+  // Explicit radical prompts still surface as Skipped so the user sees why roots aren't checked.
+  if (/\bsqrt\b|√/.test(lower)) {
+    const rad = /(sqrt\([^)]+\)|√\d+)/i.exec(trimmed);
     if (rad?.[1]) {
       return { relation: 'equivalent', given: rad[1], source: 'detected' };
     }
+    return null;
   }
 
-  if (/\b(?:solve|solution|solutions|root|roots)\b/.test(lower) && stem.includes('=')) {
-    const eq = extractMathFragment(stem, true);
-    if (eq) return { relation: 'solution', given: eq, source: 'detected' };
+  if (UNSUPPORTED_STEM_SIGNAL.test(cleaned) || FUNCTION_CALL_NOTATION.test(cleaned)) {
+    return null;
   }
 
-  if (/\bfactor\b/.test(lower)) {
-    const expr = extractMathFragment(stem, false);
-    if (expr && /[a-z]/.test(expr)) {
-      return { relation: 'factored', given: expr, source: 'detected' };
+  // 1. Equations: "Solve [the [linear|quadratic] equation] [for x] [: ] <lhs = rhs>"
+  if (cleaned.includes('=')) {
+    const bareQuestion = cleaned.replace(/=\s*\?+$/, '').trim();
+    if (bareQuestion !== cleaned && !bareQuestion.includes('=')) {
+      const exprOnly = bareQuestion
+        .replace(/^(?:(?:evaluate|compute|calculate|simplify|what\s+is)\s*[:\-]?\s*)/i, '')
+        .trim();
+      if (isPureMathExpression(exprOnly)) {
+        const relation: Relation = /[a-z]/.test(exprOnly) ? 'equivalent' : 'value';
+        return { relation, given: normalizeMathSnippet(exprOnly), source: 'detected' };
+      }
+      return null;
     }
-  }
 
-  if (/\b(?:simplest form|lowest terms|reduce)\b/.test(lower)) {
-    const expr = extractMathFragment(stem, false);
-    if (expr && !/[a-z]/.test(expr)) {
-      return { relation: 'reduced', given: expr, source: 'detected' };
+    const eqRemainder = cleaned
+      .replace(
+        /^(?:solve(?:\s+the(?:\s+(?:linear|quadratic|algebraic))?\s+equation)?(?:\s+for\s+[a-z])?|find\s+(?:the\s+)?(?:all\s+)?(?:solution|solutions|root|roots|value\s+of\s+[a-z])\s+(?:of|to|for))\s*[:\-]?\s*/i,
+        '',
+      )
+      .replace(/\s+for\s+[a-z]\s*[.?]?$/i, '')
+      .trim();
+    const eq = isPureEquation(eqRemainder);
+    if (
+      eq &&
+      (/\b(?:solve|solution|solutions|root|roots)\b/.test(lower) ||
+        eqRemainder === cleaned.replace(/[.?]+$/, '').trim())
+    ) {
+      return { relation: 'solution', given: eq, source: 'detected' };
     }
+    return null;
   }
 
-  if (/\b(?:expand|simplify|equivalent)\b/.test(lower)) {
-    const expr = extractMathFragment(stem, false);
-    if (expr) {
-      const relation: Relation = /[a-z]/.test(expr) ? 'equivalent' : 'value';
-      return { relation, given: expr, source: 'detected' };
+  // 2. Factoring: "Factor [completely] [: ] <poly>"
+  const factorMatch =
+    /^(?:factor(?:\s+completely)?(?:\s+the\s+(?:expression|polynomial|quadratic))?)\s*[:\-]?\s*(.+)$/i.exec(
+      cleaned,
+    );
+  if (factorMatch?.[1]) {
+    const body = normalizeMathSnippet(factorMatch[1].replace(/\s+completely\s*[.?]?$/i, ''));
+    if (isPureMathExpression(body) && /[a-z]/.test(body)) {
+      return { relation: 'factored', given: body, source: 'detected' };
     }
+    return null;
   }
 
-  const expr = extractMathFragment(stem, false);
-  if (expr) {
+  // 3. Reduced fractions: "Reduce / Simplify / Express <expr> in simplest form / lowest terms"
+  if (/\b(?:simplest\s+form|lowest\s+terms|reduce)\b/i.test(lower)) {
+    const body = normalizeMathSnippet(
+      cleaned
+        .replace(/^(?:reduce|simplify|write|express)(?:\s+the\s+fraction)?\s*[:\-]?\s*/i, '')
+        .replace(/\s*(?:to|in)\s+(?:simplest\s+form|lowest\s+terms)\s*[.?]?$/i, '')
+        .replace(/^(?:in\s+)?(?:simplest\s+form|lowest\s+terms)\s*[:\-]\s*/i, ''),
+    );
+    if (isPureMathExpression(body) && !/[a-z]/.test(body)) {
+      return { relation: 'reduced', given: body, source: 'detected' };
+    }
+    return null;
+  }
+
+  // 4. Evaluate / Compute / Expand / Simplify: entire remainder must be a single pure expression
+  const directPrompt =
+    /^(?:evaluate|compute|calculate|expand\s+and\s+simplify|expand|simplify|what\s+is(?:\s+the\s+value\s+of)?|find(?:\s+the\s+value\s+of)?|which\s+expression\s+is\s+equivalent\s+to)\s*[:\-]?\s*(.+)$/i.exec(
+      cleaned,
+    );
+  if (directPrompt?.[1]) {
+    const body = normalizeMathSnippet(directPrompt[1]);
+    if (isPureMathExpression(body)) {
+      const relation: Relation = /[a-z]/.test(body) ? 'equivalent' : 'value';
+      return { relation, given: body, source: 'detected' };
+    }
+    return null;
+  }
+
+  // 5. Bare expression stem (e.g. "3/4 + 1/8" with numeric options)
+  const bare = normalizeMathSnippet(cleaned);
+  if (isPureMathExpression(bare)) {
     const looksNumericOptions = options.some((o) => {
       const normalized = normalizeMathOperators(o.trim());
       return (
@@ -234,8 +273,8 @@ export function detectMathClaim(
       );
     });
     if (looksNumericOptions) {
-      const relation: Relation = /[a-z]/.test(expr) ? 'equivalent' : 'value';
-      return { relation, given: expr, source: 'detected' };
+      const relation: Relation = /[a-z]/.test(bare) ? 'equivalent' : 'value';
+      return { relation, given: bare, source: 'detected' };
     }
   }
 

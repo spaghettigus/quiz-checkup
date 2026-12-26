@@ -29,13 +29,28 @@ test('full Before-Class and After-Class journey with strict CSP and zero outboun
   await page.goto('/', { waitUntil: 'networkidle' });
   loaded = true;
 
-  // Verify strict SHA-256 CSP meta tag with zero unsafe-inline
+  // Verify strict SHA-256 CSP meta tag with connect-src 'none' and zero unsafe-inline
   const cspContent = await page
     .locator('meta[http-equiv="content-security-policy"]')
     .getAttribute('content');
   expect(cspContent).toBeTruthy();
   expect(cspContent).toContain('sha256-');
+  expect(cspContent).toContain("connect-src 'none'");
+  expect(cspContent).toContain("default-src 'self'");
   expect(cspContent).not.toContain('unsafe-inline');
+
+  // Actively verify connect-src 'none' blocks outbound fetch from inside the page
+  const fetchBlocked = await page.evaluate(async () => {
+    try {
+      await fetch('https://example.com/');
+      return false;
+    } catch {
+      return true;
+    }
+  });
+  expect(fetchBlocked).toBe(true);
+  // Clear expected CSP violation console error triggered by our intentional fetch probe above
+  consoleErrors.length = 0;
 
   // --- Before Class: default AI Algebra sample ---
   await expect(page.getByTestId('metric-parsed')).toHaveText('6');
@@ -62,6 +77,11 @@ test('full Before-Class and After-Class journey with strict CSP and zero outboun
   const tabBarBefore = await page.locator('[data-qc-tabs]').boundingBox();
   await page.getByRole('button', { name: 'Reading Passage + Quiz' }).click();
   await expect(page.getByTestId('passage-highlighter')).toBeVisible();
+  // Switching samples resets Q1 expanded state (no bleed from Algebra Q1)
+  await expect(page.getByTestId('question-card-Q1').locator('button.qc-q-summary')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
   await expect(page.getByTestId('passage-highlighter')).toContainText('1 exact');
   await expect(page.getByTestId('passage-highlighter')).toContainText('1 folded');
   await expect(page.getByTestId('passage-highlighter')).toContainText('1 not found');
@@ -106,12 +126,22 @@ test('full Before-Class and After-Class journey with strict CSP and zero outboun
   await page.getByTestId('restore-key-3').click();
   await expect(page.getByTestId('metric-suspects')).toHaveText('1');
 
-  // Verify Rizopoulos (2006) LSAT-1000 live in browser
+  // Verify Rizopoulos (2006) LSAT-1000 live in browser with published comparison table
   await page.getByTestId('load-lsat-btn').click();
   await expect(page.getByTestId('metric-shape')).toHaveText('1000 × 5');
   await expect(page.getByTestId('metric-suspects')).toHaveText('0');
+  await expect(page.getByTestId('lsat-verification-panel')).toBeVisible();
+  await expect(page.getByTestId('lsat-verification-panel')).toContainText('0.924');
+  await expect(page.getByTestId('lsat-verification-panel')).toContainText('0.295');
   await expect(page.getByTestId('autopsy-card-0')).toContainText('92%');
   await expect(page.getByTestId('autopsy-card-2')).toContainText('55%');
+
+  // Verify keyless CSV pauses suspect-key check until teacher confirms
+  await page.getByRole('button', { name: 'Paste CSV' }).click();
+  await page.locator('#after-csv-input').fill('Name,Q1,Q2\nAda,A,B\nBen,A,B\nCal,C,D\nDee,A,D');
+  await expect(page.getByTestId('metric-suspects')).toHaveText('Paused');
+  await page.getByTestId('confirm-key-btn').click();
+  await expect(page.getByTestId('metric-suspects')).toHaveText('0');
 
   // Privacy & CSP assertions
   expect(consoleErrors).toEqual([]);
@@ -148,7 +178,9 @@ for (const vp of VIEWPORTS) {
 
       const smallTargets = await page.evaluate(() => {
         const controls = Array.from(
-          document.querySelectorAll<HTMLElement>('button, a.qc-btn, [role="tab"]'),
+          document.querySelectorAll<HTMLElement>(
+            'button, a.qc-btn, [role="tab"], select.qc-key-select, label.qc-file-label',
+          ),
         );
         const failures: string[] = [];
         for (const el of controls) {

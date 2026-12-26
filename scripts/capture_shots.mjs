@@ -64,6 +64,10 @@ try {
   await page.waitForTimeout(150);
   await snap('desktop-after-whatif.png');
 
+  await page.getByTestId('load-lsat-btn').click();
+  await page.getByTestId('lsat-verification-panel').waitFor({ state: 'visible' });
+  await snap('desktop-after-lsat.png');
+
   // Mobile 375x812
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('http://127.0.0.1:4321/', { waitUntil: 'networkidle' });

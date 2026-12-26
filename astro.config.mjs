@@ -17,6 +17,15 @@ export default defineConfig({
   security: {
     csp: {
       algorithm: 'SHA-256',
+      directives: [
+        "default-src 'self'",
+        "connect-src 'none'",
+        "img-src 'self' data:",
+        "font-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'none'",
+      ],
       scriptDirective: {
         resources: ["'self'"],
       },

@@ -28,6 +28,7 @@ export default function BeforeClassBench() {
   const [passageText, setPassageText] = useState(ALGEBRA_SAMPLE.passageText);
   const [showPassageBox, setShowPassageBox] = useState(false);
   const [claimOverrides, setClaimOverrides] = useState<Record<string, ClaimOverride | null>>({});
+  const [sampleVersion, setSampleVersion] = useState(0);
   const [showPromptPreview, setShowPromptPreview] = useState(false);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const copyTimerRef = useRef<number | null>(null);
@@ -151,6 +152,7 @@ export default function BeforeClassBench() {
     setPassageText(sample.passageText);
     setShowPassageBox(sample.passageText.length > 0);
     setClaimOverrides({});
+    setSampleVersion((v) => v + 1);
     setCopyStatus('idle');
   };
 
@@ -192,12 +194,13 @@ export default function BeforeClassBench() {
           </button>
           <button
             type="button"
-            className="qc-btn qc-btn-canvas qc-focus-ring"
+            className="qc-btn qc-btn-subtle qc-focus-ring"
             onClick={() => {
               setQuizText('');
               setPassageText('');
               setShowPassageBox(false);
               setClaimOverrides({});
+              setSampleVersion((v) => v + 1);
               setCopyStatus('idle');
             }}
           >
@@ -221,7 +224,7 @@ export default function BeforeClassBench() {
           </button>
           <button
             type="button"
-            className="qc-btn qc-btn-canvas qc-focus-ring"
+            className="qc-btn qc-btn-subtle qc-focus-ring"
             aria-expanded={showPromptPreview}
             onClick={() => setShowPromptPreview((v) => !v)}
             disabled={questions.length === 0}
@@ -243,7 +246,7 @@ export default function BeforeClassBench() {
         </div>
       )}
 
-      <div className="qc-metrics-grid" aria-label="Pre-flight checkup summary">
+      <div className="qc-metrics-grid" aria-label="Before-class check summary">
         <div className="qc-card-lifted qc-metric-card">
           <DiceSvg type="d6" family="blue" size={30} />
           <div className="qc-metric-body">
@@ -283,8 +286,14 @@ export default function BeforeClassBench() {
             <span className="qc-metric-label">Item-writing flags</span>
           </div>
         </div>
-        <div className="qc-card-family-correct qc-metric-card">
-          <DiceSvg type="d6" family="correct" size={30} />
+        <div
+          className={
+            metrics.verifiedMath > 0
+              ? 'qc-card-family-correct qc-metric-card'
+              : 'qc-card-lifted qc-metric-card'
+          }
+        >
+          <DiceSvg type="d6" family={metrics.verifiedMath > 0 ? 'correct' : 'canvas'} size={30} />
           <div className="qc-metric-body">
             <span className="qc-metric-value" data-testid="metric-verified">
               {metrics.verifiedMath}
@@ -352,7 +361,7 @@ export default function BeforeClassBench() {
                   </label>
                   <button
                     type="button"
-                    className="qc-btn qc-btn-canvas qc-focus-ring"
+                    className="qc-btn qc-btn-subtle qc-focus-ring"
                     onClick={() => {
                       setPassageText('');
                       setShowPassageBox(false);
@@ -395,7 +404,7 @@ export default function BeforeClassBench() {
             <div className="qc-report-list">
               {audits.map((a) => (
                 <QuestionReportCard
-                  key={a.question.id}
+                  key={`${sampleVersion}-${a.question.id}`}
                   question={a.question}
                   flaws={a.flaws}
                   mathVerdict={a.mathVerdict}
