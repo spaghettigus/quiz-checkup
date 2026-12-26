@@ -9,7 +9,7 @@ fabricated reading quotes, and item-writing giveaways. After students take it, d
 question) to see how each question separated the class, whether an answer key looks wrong, and what happens to
 Cronbach's alpha if you swap a key.
 
-**No teacher has used this yet.** Everything runs in your browser with no backend, no account, and no model call.
+Everything runs in your browser with no backend, no account, and no model call.
 Student identifier columns are ignored in memory before analysis runs, and the page ships `connect-src 'none'` in its
 Content Security Policy so the browser itself refuses outbound requests.
 
@@ -34,24 +34,24 @@ Dillon Augustus Simmons, Ed.D. My research is on [ORCID](https://orcid.org/0009-
 checks into a browser tool styled with RPGLMS's visual tokens, with none of the production backend or application code.
 `item_analysis` is Python-only in `assessment-evals`; the TypeScript implementation here is new.
 
-- **quiz-checkup** — try the checks in your browser
-- [assessment-evals](https://github.com/spaghettigus/assessment-evals) — how the checks work, and how often they're wrong
-- [llm-job-runtime](https://github.com/spaghettigus/llm-job-runtime) — running long AI jobs without losing work or money
-- [rpglms-mcp](https://github.com/spaghettigus/rpglms-mcp) — letting AI assistants draft courses, with a validation loop
+- **quiz-checkup**: try the checks in your browser
+- [assessment-evals](https://github.com/spaghettigus/assessment-evals): how the checks work, and how often they're wrong
+- [llm-job-runtime](https://github.com/spaghettigus/llm-job-runtime): running long AI jobs without losing work or money
+- [rpglms-mcp](https://github.com/spaghettigus/rpglms-mcp): letting AI assistants draft courses, with a validation loop
 
 ## Try the built-in samples
 
-1. **Before Class — AI Algebra Quiz (default):** Six questions with one duplicate correct option (`7/8` beside `0.875`
+1. **Before Class, AI Algebra Quiz (default):** Six questions with one duplicate correct option (`7/8` beside `0.875`
    in `Q1`), one wrong key (`Q2`), three verified items, and one square-root item marked **Skipped** instead of guessed.
-2. **Before Class — Reading Passage + Quiz:** Exact vs. typography-folded passage highlights, a fabricated quote caught
+2. **Before Class, Reading Passage + Quiz:** Exact vs. typography-folded passage highlights, a fabricated quote caught
    verbatim, Haladyna item-writing cues, and whole-quiz longest-answer bias.
-3. **After Class — 30-Student Biology CSV:** Ignores `Timestamp`, `Student Name`, and `Email Address` locally, flags
+3. **After Class, 30-Student Biology CSV:** Ignores `Timestamp`, `Student Name`, and `Email Address` locally, flags
    `Q4` as a suspect key (`r = -0.70`), and lets you click **Test Option C as key** to watch Cronbach's alpha jump from
    `0.74` to `0.88` live.
-4. **After Class — LSAT-1000 (Rizopoulos, 2006):** Loads 1,000 response rows and prints published difficulties and
+4. **After Class, LSAT-1000 (Rizopoulos, 2006):** Loads 1,000 response rows and prints published difficulties and
    uncorrected correlations beside the live computed figures (`α = 0.295`), along with the corrected correlations.
 
-## What each check catches — and where it stops
+## What each check catches, and where it stops
 
 | Mode         | Module                                         | Catches                                                                                                                                                                                                                                                | Leaves to a person                                                                                                                                                                                                                                                                                                                                            |
 | ------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -72,16 +72,16 @@ npm run verify
 
 With [just](https://github.com/casey/just) installed, `just verify` runs the same checks as CI:
 
-1. `npm run format:check` — Prettier across TypeScript, Astro, React, Svelte, and CSS.
-2. `npm run check` — `tsc --noEmit`, `astro check`, and `svelte-check`.
-3. `npm run check:css` — checks for zero inline styles (required by the CSP) and zero off-token hex colors.
-4. `npm run test` — 236 Vitest tests, including **192 shared test vectors** vendored from
+1. `npm run format:check`: Prettier across TypeScript, Astro, React, Svelte, and CSS.
+2. `npm run check`: `tsc --noEmit`, `astro check`, and `svelte-check`.
+3. `npm run check:css`: checks for zero inline styles (required by the CSP) and zero off-token hex colors.
+4. `npm run test`: 236 Vitest tests, including **192 shared test vectors** vendored from
    [`assessment-evals@e760e4f`](https://github.com/spaghettigus/assessment-evals/commit/e760e4fd69c60fb198d0c85756de702e50e78f77)
    (`146` `math_verify` + `46` `grounding`), Rizopoulos (2006) LSAT-1000 checks, and parser/CSV edge-case tests.
-5. `npm run break-checks` — verifies the unmodified suite passes first, then plants 9 deliberate faults across the
+5. `npm run break-checks`: verifies the unmodified suite passes first, then plants 9 deliberate faults across the
    engine and fails if any survives.
-6. `npm run build` & `SITE_BASE=/quiz-checkup/ npm run build` — static builds with SHA-256 CSP hashes and `connect-src 'none'`.
-7. `npm run e2e` — Playwright tests on desktop (`1280×800`) and mobile (`375×812`) checking CSP (`connect-src 'none'`
+6. `npm run build` & `SITE_BASE=/quiz-checkup/ npm run build`: static builds with SHA-256 CSP hashes and `connect-src 'none'`.
+7. `npm run e2e`: Playwright tests on desktop (`1280×800`) and mobile (`375×812`) checking CSP (`connect-src 'none'`
    actively blocking `fetch`), zero console errors, zero outbound requests after load, zero horizontal overflow, and
    `≥ 48×48px` hit targets on buttons, tabs, selects, and the file input label.
 
